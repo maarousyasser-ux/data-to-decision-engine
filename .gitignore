@@ -1,0 +1,26 @@
+
+# Visual Studio
+.vs/
+**/.vs/
+*.vsidx
+*.suo
+*.user
+*.cache
+
+# Build files
+**/bin/
+**/obj/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Other
+.DS_Store
