@@ -24,3 +24,10 @@ venv/
 
 # Other
 .DS_Store
+
+# Uploaded and generated files (keep the folders)
+storage/raw/*
+storage/cleaned/*
+storage/reports/*
+storage/temp/*
+!storage/**/.gitkeep

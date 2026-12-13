@@ -120,3 +120,12 @@ Toute décision qui touche le contrat d'API, le modèle de données ou un fichie
 | D14 | 2026-12-10 | Oualid | Moteur de développement C# (`Engine:Mode = Fake`, actif en Development) qui implémente le même contrat que FastAPI pour travailler et tester sans Python. Ce n'est pas l'implémentation de référence : algorithmes, formule du score et performances relèvent du moteur Python. | Proposée |
 | D15 | 2026-12-10 | Oualid | Tâches longues : file en mémoire (`Channel`) + `BackgroundService`, 2 jobs en parallèle ; le statut est en base, donc les jobs interrompus par un redémarrage sont relancés au démarrage. Pas de Hangfire pour rester simple. | Proposée |
 | D16 | 2026-12-10 | Oualid | Mots de passe : 8 caractères min., majuscule, minuscule, chiffre ; verrouillage 10 min après 5 échecs. Comptes de démonstration créés uniquement en Development (`Demo1234`). | Proposée |
+
+## Web back-end against the current engine (13/12/2026)
+
+- `PythonEngineClient` adapts the web DTOs to the JSON `engine/` accepts today (`file_path`, `strategy/column/params`). `engine/` is unchanged.
+- `/analyze` and `/insights` are not implemented in `engine/` yet: they are computed in C# until they are.
+- `drop_outliers` and `trim_whitespace` are not in the engine registry: the screen shows an error for them.
+- The solution targets .NET 10 (LTS), matching the Dockerfile and the installed SDK.
+- Run the real engine from the repository root: `uvicorn engine.app.main:app --host 127.0.0.1 --port 8000`, then start the web app with `Engine__Mode=Http`.
+- Open points: `engine/Dockerfile` is empty, the engine does not check `X-API-Key`, and `/profile` accepts any path.

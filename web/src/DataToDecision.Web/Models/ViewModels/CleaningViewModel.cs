@@ -34,7 +34,7 @@ public class CleaningViewModel
         new() { Key = "dedupe_keep_first", Label = "Remove duplicates (keep first)", Group = "Duplicates", IsDatasetWide = true },
         new() { Key = "dedupe_keep_last", Label = "Remove duplicates (keep last)", Group = "Duplicates", IsDatasetWide = true },
         new() { Key = "standardize_dates", Label = "Standardize dates (YYYY-MM-DD)", Group = "Formats", AppliesTo = "Date" },
-        new() { Key = "normalize_case", Label = "Normalize case (Title Case)", Group = "Formats", AppliesTo = "Category" },
+        new() { Key = "normalize_case", Label = "Normalize case (UPPERCASE)", Group = "Formats", AppliesTo = "Category" },
         new() { Key = "trim_whitespace", Label = "Trim spaces", Group = "Formats" },
     };
 }
