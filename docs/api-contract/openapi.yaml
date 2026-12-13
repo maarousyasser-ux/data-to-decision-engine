@@ -41,14 +41,92 @@ paths:
                     suggested_fix: Cap at IQR bounds
                 quality_score: 100
                 quality_weights:
-                  missing: 30
+                  missing: 27
                   duplicates: 25
-                  outliers: 20
-                  format: 25
+                  outliers: 24
+                  format: 24
         "400":
           description: File could not be read
         "422":
           description: One or more requested columns do not exist
+  /clean/preview:
+    post:
+      summary: Preview active cleaning steps and estimate quality
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CleanPreviewRequest"
+            example:
+              file_path: "raw/sales.csv"
+              sample_size: 3
+              seed: 42
+              steps:
+                - strategy: cap_iqr
+                  column: amount
+                  params: {}
+                - strategy: normalize_case
+                  column: category
+                  params: {}
+      responses:
+        "200":
+          description: Sample before/after rows and estimated score
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanPreviewResponse"
+              example:
+                sample_size: 1
+                seed: 42
+                columns:
+                  - amount
+                rows:
+                  - index: 0
+                    before:
+                      amount: 9999
+                    after:
+                      amount: 25.5
+                score: 91
+                logs: []
+        "400":
+          description: Invalid path or cleaning step
+  /clean/apply:
+    post:
+      summary: Apply active cleaning steps and save a new CSV
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CleanApplyRequest"
+            example:
+              file_path: "raw/sales.csv"
+              steps:
+                - strategy: fill_median
+                  column: amount
+                  params: {}
+                - strategy: cap_iqr
+                  column: amount
+                  params: {}
+                - strategy: normalize_case
+                  column: category
+                  params: {}
+      responses:
+        "200":
+          description: New cleaned file location and quality score
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanApplyResponse"
+              example:
+                output_path: 'C:\project\storage\cleaned\cleaned_0123456789abcdef.csv'
+                rows_before: 100
+                rows_after: 98
+                score: 91
+                logs: []
+        "400":
+          description: Invalid path or cleaning step
 components:
   schemas:
     ProfileOptions:
@@ -125,3 +203,113 @@ components:
           type: object
         options:
           $ref: "#/components/schemas/ProfileOptions"
+    CleaningStep:
+      type: object
+      required:
+        - strategy
+      properties:
+        strategy:
+          type: string
+          example: fill_median
+        column:
+          type: string
+          nullable: true
+        params:
+          type: object
+          additionalProperties: true
+    CleanPreviewRequest:
+      type: object
+      required:
+        - file_path
+      properties:
+        file_path:
+          type: string
+          description: Absolute path inside storage/, or a path relative to storage/
+          example: raw/sales.csv
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/CleaningStep"
+        sample_size:
+          type: integer
+          minimum: 0
+          default: 3
+        seed:
+          type: integer
+          default: 42
+    CleanApplyRequest:
+      type: object
+      required:
+        - file_path
+      properties:
+        file_path:
+          type: string
+          description: Absolute path inside storage/, or a path relative to storage/
+          example: raw/sales.csv
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/CleaningStep"
+    CleanPreviewRow:
+      type: object
+      properties:
+        index:
+          type: integer
+        before:
+          type: object
+          additionalProperties: true
+        after:
+          type: object
+          nullable: true
+          additionalProperties: true
+    CleanPreviewResponse:
+      type: object
+      required:
+        - rows
+        - sample_size
+        - seed
+        - columns
+        - score
+        - logs
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/CleanPreviewRow"
+        sample_size:
+          type: integer
+        seed:
+          type: integer
+        columns:
+          type: array
+          items:
+            type: string
+        score:
+          type: number
+        logs:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+    CleanApplyResponse:
+      type: object
+      required:
+        - output_path
+        - rows_before
+        - rows_after
+        - score
+        - logs
+      properties:
+        output_path:
+          type: string
+        rows_before:
+          type: integer
+        rows_after:
+          type: integer
+        score:
+          type: number
+        logs:
+          type: array
+          items:
+            type: object
+            additionalProperties: true

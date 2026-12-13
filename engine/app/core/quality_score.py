@@ -3,6 +3,8 @@ from typing import Any
 
 from engine.app.config import DEFAULT_QUALITY_WEIGHTS, get_quality_weights
 
+MAX_QUALITY_SCORE = 100.0
+
 
 COMPONENT_ALIASES = {
     "missing": ("missing", "missing_values", "missing_pct", "missing_penalty"),
@@ -93,16 +95,20 @@ def _profile_penalties(profile: Mapping[str, Any]) -> dict[str, float]:
         outliers = outlier_count / rows if rows else outlier_count
 
     formats = _find_value(base, COMPONENT_ALIASES["format"])
+    format_penalty = None
     if formats is None:
-        formats = format_issue_count
         if column_profiles:
-            formats = format_issue_count / len(column_profiles)
+            format_penalty = _clamp(format_issue_count / len(column_profiles))
+        else:
+            format_penalty = 0.0
+    else:
+        format_penalty = _ratio(formats)
 
     return {
         "missing": _ratio(missing),
         "duplicates": _ratio(duplicates),
         "outliers": _ratio(outliers),
-        "format": _ratio(formats),
+        "format": format_penalty,
     }
 
 
@@ -133,7 +139,7 @@ def quality_score(profile: Mapping[str, Any] | Any, weights: Mapping[str, float]
         normalized_weights[name] / total_weight * penalties[name]
         for name in DEFAULT_QUALITY_WEIGHTS
     )
-    return round(_clamp(1.0 - weighted_penalty) * 100.0, 2)
+    return round(_clamp(1.0 - weighted_penalty) * MAX_QUALITY_SCORE, 2)
 
 
 calculate_quality_score = quality_score

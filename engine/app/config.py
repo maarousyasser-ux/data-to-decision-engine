@@ -1,22 +1,23 @@
 import json
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
 
 DEFAULT_QUALITY_WEIGHTS = {
-    "missing": 30,
+    "missing": 27,
     "duplicates": 25,
-    "outliers": 20,
-    "format": 25,
+    "outliers": 24,
+    "format": 24,
 }
 
 
 @dataclass(frozen=True)
 class QualityScoreWeights:
-    missing: float = 30
+    missing: float = 27
     duplicates: float = 25
-    outliers: float = 20
-    format: float = 25
+    outliers: float = 24
+    format: float = 24
 
     def as_dict(self) -> dict[str, float]:
         return {
@@ -44,3 +45,6 @@ def get_quality_weights() -> dict[str, float]:
 
 QUALITY_WEIGHTS = dict(DEFAULT_QUALITY_WEIGHTS)
 QUALITY_SCORE_WEIGHTS = dict(DEFAULT_QUALITY_WEIGHTS)
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+STORAGE_DIR = PROJECT_ROOT / "storage"

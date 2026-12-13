@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from engine.app.api.clean import router as clean_router
 from engine.app.api.profile import router as profile_router
 
 app = FastAPI(
@@ -8,6 +9,7 @@ app = FastAPI(
 )
 
 app.include_router(profile_router)
+app.include_router(clean_router)
 
 
 @app.get("/health")
