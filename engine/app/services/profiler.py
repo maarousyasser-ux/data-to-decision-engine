@@ -221,6 +221,8 @@ def profile_dataframe(df: pd.DataFrame) -> dict[str, Any]:
     """Build a JSON-friendly profile while retaining outlier masks for API use."""
     column_profiles = [profile_column(df[name]) for name in df.columns]
     columns = {str(profile["column"]): profile for profile in column_profiles}
+    duplicate_count = int(df.duplicated().sum())
+    duplicate_percentage = duplicate_count / len(df) if len(df) else 0.0
     table = [
         {
             "column": profile["column"],
@@ -237,6 +239,10 @@ def profile_dataframe(df: pd.DataFrame) -> dict[str, Any]:
         "columns": len(df.columns),
         "column_count": len(df.columns),
         "column_names": list(df.columns),
+        "duplicate_count": duplicate_count,
+        "duplicates_count": duplicate_count,
+        "duplicate_pct": duplicate_percentage,
+        "duplicates": duplicate_percentage,
         "column_profiles": columns,
         "column_profiles_list": column_profiles,
         "profiles": columns,

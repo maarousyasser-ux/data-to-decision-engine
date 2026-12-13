@@ -3,6 +3,8 @@ from fastapi import APIRouter, HTTPException, status
 from engine.app.core.file_io import read_file
 from engine.app.schemas.profile import ProfileRequest
 from engine.app.services.profiler import profile_dataframe
+from engine.app.core.quality_score import quality_score
+from engine.app.config import get_quality_weights
 from engine.app.utils.errors import AppError
 
 router = APIRouter(prefix="/profile", tags=["profiling"])
@@ -22,6 +24,9 @@ def profile_file(request: ProfileRequest) -> dict:
             df = df.loc[:, request.options.columns]
 
         result = profile_dataframe(df)
+        quality_weights = get_quality_weights()
+        result["quality_score"] = quality_score(result, quality_weights)
+        result["quality_weights"] = quality_weights
         for profile in result["column_profiles_list"]:
             mask = profile.get("outlier_mask")
             if mask is not None:

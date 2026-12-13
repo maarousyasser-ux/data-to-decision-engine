@@ -39,6 +39,12 @@ paths:
                     missing: 0
                     issue: IQR outliers
                     suggested_fix: Cap at IQR bounds
+                quality_score: 100
+                quality_weights:
+                  missing: 30
+                  duplicates: 25
+                  outliers: 20
+                  format: 25
         "400":
           description: File could not be read
         "422":
@@ -92,6 +98,8 @@ components:
         - column_count
         - table
         - column_profiles
+        - quality_score
+        - quality_weights
         - file
         - options
       properties:
@@ -105,6 +113,14 @@ components:
             $ref: "#/components/schemas/ProfileTableRow"
         column_profiles:
           type: object
+        quality_score:
+          type: number
+          minimum: 0
+          maximum: 100
+        quality_weights:
+          type: object
+          additionalProperties:
+            type: number
         file:
           type: object
         options:

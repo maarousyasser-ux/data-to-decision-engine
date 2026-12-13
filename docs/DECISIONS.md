@@ -22,3 +22,11 @@ and `options`. The `table` contains the Profiling screen fields:
 Outlier masks are excluded by default because lists for every row add substantial
 response size. They are included as boolean lists only when
 `options.include_masks` is `true`.
+
+## Quality score weights
+
+The `/profile` response includes a deterministic `quality_score` from 0 to 100.
+The score combines missing values, duplicates, IQR outliers, and format issues
+using configurable weights. The default weights are 30, 25, 20, and 25,
+respectively. Administrators can override them through the
+`QUALITY_SCORE_WEIGHTS` environment variable or `QUALITY_WEIGHTS` configuration.

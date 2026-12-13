@@ -73,6 +73,8 @@ def test_profile_route_returns_table(generated_profile_csv):
     body = response.json()
     assert body["rows"] == 50_000
     assert set(body["table"][0]) == {"column", "type", "missing", "issue", "suggested_fix"}
+    assert 0 <= body["quality_score"] <= 100
+    assert set(body["quality_weights"]) == {"missing", "duplicates", "outliers", "format"}
     assert body["options"]["include_masks"] is False
 
 
