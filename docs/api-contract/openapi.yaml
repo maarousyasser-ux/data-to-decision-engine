@@ -1,0 +1,111 @@
+openapi: 3.0.3
+info:
+  title: Data-to-Decision Engine
+  version: "1.0.0"
+paths:
+  /health:
+    get:
+      summary: Check engine health
+      responses:
+        "200":
+          description: Engine is healthy
+  /profile:
+    post:
+      summary: Profile a CSV or XLSX file
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfileRequest"
+            example:
+              file_path: "engine/tests/data/generated.csv"
+              options:
+                columns: null
+                include_masks: false
+      responses:
+        "200":
+          description: Column profiling table and details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileResponse"
+              example:
+                rows: 50000
+                column_count: 4
+                table:
+                  - column: amount
+                    type: Number
+                    missing: 0
+                    issue: IQR outliers
+                    suggested_fix: Cap at IQR bounds
+        "400":
+          description: File could not be read
+        "422":
+          description: One or more requested columns do not exist
+components:
+  schemas:
+    ProfileOptions:
+      type: object
+      properties:
+        columns:
+          type: array
+          items:
+            type: string
+          nullable: true
+        include_masks:
+          type: boolean
+          default: false
+    ProfileRequest:
+      type: object
+      required:
+        - file_path
+      properties:
+        file_path:
+          type: string
+          example: engine/tests/data/generated.csv
+        options:
+          $ref: "#/components/schemas/ProfileOptions"
+    ProfileTableRow:
+      type: object
+      required:
+        - column
+        - type
+        - missing
+        - issue
+        - suggested_fix
+      properties:
+        column:
+          type: string
+        type:
+          type: string
+        missing:
+          type: integer
+        issue:
+          type: string
+        suggested_fix:
+          type: string
+    ProfileResponse:
+      type: object
+      required:
+        - rows
+        - column_count
+        - table
+        - column_profiles
+        - file
+        - options
+      properties:
+        rows:
+          type: integer
+        column_count:
+          type: integer
+        table:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProfileTableRow"
+        column_profiles:
+          type: object
+        file:
+          type: object
+        options:
+          $ref: "#/components/schemas/ProfileOptions"

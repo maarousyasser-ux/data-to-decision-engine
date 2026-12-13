@@ -15,7 +15,7 @@ from engine.app.utils.errors import (
 ENCODINGS = ["utf-8", "utf-8-sig", "latin-1", "cp1252"]
 SEPARATORS = [",", ";", "\t", "|"]
 SUPPORTED_EXTENSIONS = [".csv", ".xlsx"]
-# Files >= 10 MB automatically read in chunks to keep peak memory low
+
 CHUNK_THRESHOLD_BYTES = 10 * 1024 * 1024
 DEFAULT_CHUNK_SIZE = 25_000
 
@@ -24,7 +24,7 @@ def detect_encoding(file_path: str) -> str:
     with open(file_path, "rb") as raw_f:
         raw_sample = raw_f.read(4096)
 
-    # Reject binary files (e.g., renamed .xlsx, .pdf, or raw bytes) containing null bytes
+    
     if b"\x00" in raw_sample:
         raise CorruptedFileError(
             file_path=file_path,
