@@ -1,0 +1,56 @@
+# DataToDecision — web (ASP.NET Core) + engine (FastAPI) + SQL Server + shared storage.
+# Usage:  cp .env.example .env  (fill the secrets)  then  docker compose up --build
+# Without the Python engine:  ENGINE_MODE=Fake docker compose up --build web db
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${SQL_SA_PASSWORD:?Set SQL_SA_PASSWORD in .env}
+    volumes:
+      - sqldata:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  engine:
+    build: ./engine
+    environment:
+      STORAGE_ROOT: /storage
+      ENGINE_API_KEY: ${ENGINE_API_KEY:?Set ENGINE_API_KEY in .env}
+    volumes:
+      - storage:/storage
+    # No "ports": the engine is only reachable from the internal network (CDC §9).
+    expose:
+      - "8000"
+    restart: unless-stopped
+
+  web:
+    build: ./web/src/DataToDecision.Web
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ConnectionStrings__Default: "Server=db;Database=DataToDecision;User Id=sa;Password=${SQL_SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=true"
+      Engine__Mode: ${ENGINE_MODE:-Http}
+      Engine__BaseUrl: http://engine:8000
+      Engine__ApiKey: ${ENGINE_API_KEY}
+      Seed__AdminEmail: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env}
+      Seed__AdminPassword: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    volumes:
+      - storage:/storage
+      - dpkeys:/keys
+    restart: unless-stopped
+
+volumes:
+  sqldata:
+  storage:
+  dpkeys:
