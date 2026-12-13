@@ -1,0 +1,37 @@
+@startuml sequence-mapping-dashboard
+title Séquence — Mapping, construction du dashboard et insights
+autonumber
+
+actor Analyste as U
+participant "Navigateur\n(mapping.js, dashboard.js)" as B
+participant "MappingController" as MC
+participant "DashboardController" as DC
+database "Base de données" as DB
+participant "Moteur FastAPI" as E
+
+U -> B : ouvre /Mapping/Index/{id}
+B -> MC : GET
+MC -> DB : mapping existant ? sinon mapping d'un dataset\nde même structure ? sinon suggestions
+MC --> B : MappingViewModel (colonnes, exemples, rôles)
+U -> B : ajuste les rôles
+B -> B : vérifie Date + Amount présents, pas de rôle en double,\nmet à jour « What the dashboard will compute »
+U -> B : Build dashboard
+B -> MC : POST /Mapping/Save
+MC -> MC : re-valide côté serveur
+MC -> DB : enregistre ColumnMapping[]
+MC -> E : POST /analyze { cleanedFileRef, mapping }
+E --> MC : KPI + variations, série mensuelle, revenu par catégorie
+MC -> DB : INSERT KpiSnapshot
+MC -> DB : lit RuleSetting (seuils, règles actives)
+MC -> E : POST /insights { cleanedFileRef, mapping, rules }
+E --> MC : insights (titre, priorité, preuve chiffrée, action)
+MC -> DB : INSERT Insight[] (Status = Open)
+MC --> B : redirect /Dashboard/Index/{id}
+
+B -> DC : GET /Dashboard/Index/{id}?From&To&Category&Region
+DC -> E : POST /analyze { …, filtres }
+E --> DC : agrégats filtrés
+DC --> B : DashboardViewModel
+B -> B : Chart.js : courbe mensuelle + barres par catégorie
+B --> U : 4 KPI avec variations, graphiques, top 3 insights
+@enduml

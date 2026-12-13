@@ -1,8 +1,41 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+@{
+    ViewData["Title"] = "Welcome";
+    var steps = new[]
+    {
+        ("Datasets", "Upload a CSV or Excel file (50 MB max). The original is never modified."),
+        ("Profiling", "Missing values, duplicates, outliers, formats and a quality score /100."),
+        ("Cleaning", "Pick a fix per column, preview it, undo any step."),
+        ("Mapping", "Tell the app which column is the date, the amount, the category…"),
+        ("Dashboard", "Revenue, orders, average basket and return rate, with charts and filters."),
+        ("Insights", "Rule-based recommendations, each backed by a figure."),
+    };
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+<div class="page-header">
+    <div>
+        <h1>From raw data to decisions</h1>
+        <p class="subtitle">DataToDecision turns a messy spreadsheet into reliable KPI and actionable recommendations, in six guided steps.</p>
+    </div>
+    <div class="page-actions">
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <a class="btn btn-primary" asp-controller="Datasets" asp-action="Index">Go to My Datasets</a>
+        }
+        else
+        {
+            <a class="btn btn-outline-primary" asp-controller="Account" asp-action="Register">Create an account</a>
+            <a class="btn btn-primary" asp-controller="Account" asp-action="Login">Sign in</a>
+        }
+    </div>
+</div>
+
+<div class="journey">
+    @for (var i = 0; i < steps.Length; i++)
+    {
+        <div class="d2d-card journey-step">
+            <div class="n">STEP @(i + 1)</div>
+            <h3>@steps[i].Item1</h3>
+            <p>@steps[i].Item2</p>
+        </div>
+    }
 </div>

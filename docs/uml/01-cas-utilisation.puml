@@ -1,0 +1,72 @@
+@startuml cas-utilisation
+title DataToDecision — Diagramme de cas d'utilisation
+left to right direction
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+
+actor "Décideur" as Dec
+actor "Analyste" as Ana
+actor "Administrateur" as Adm
+actor "Moteur Python\n(FastAPI)" as Eng <<système>>
+
+Ana -|> Dec
+Adm -|> Ana
+
+rectangle "DataToDecision" {
+  usecase "S'inscrire" as UC_Reg
+  usecase "Se connecter / se déconnecter" as UC_Log
+
+  usecase "Importer un dataset\n(CSV / XLSX ≤ 50 Mo)" as UC_Up
+  usecase "Consulter la liste\ndes datasets" as UC_List
+  usecase "Supprimer un dataset" as UC_Del
+
+  usecase "Consulter le rapport\nde qualité (profiling)" as UC_Prof
+  usecase "Corriger le type\nd'une colonne" as UC_Type
+
+  usecase "Ajouter une étape\nde nettoyage" as UC_Step
+  usecase "Prévisualiser\navant / après" as UC_Prev
+  usecase "Annuler une étape (Undo)" as UC_Undo
+  usecase "Appliquer toutes\nles étapes" as UC_Apply
+
+  usecase "Configurer le mapping\ndes colonnes" as UC_Map
+  usecase "Consulter le dashboard\n(KPI, graphiques, filtres)" as UC_Dash
+  usecase "Consulter les insights" as UC_Ins
+  usecase "Marquer un insight\ncomme traité" as UC_Done
+  usecase "Exporter un rapport\n(PDF / CSV / XLSX)" as UC_Exp
+
+  usecase "Gérer les utilisateurs\net les rôles" as UC_Users
+  usecase "Configurer les règles\net les seuils" as UC_Rules
+}
+
+Dec --> UC_Log
+Dec --> UC_List
+Dec --> UC_Dash
+Dec --> UC_Ins
+Dec --> UC_Exp
+Dec --> UC_Prof
+
+Ana --> UC_Reg
+Ana --> UC_Up
+Ana --> UC_Del
+Ana --> UC_Type
+Ana --> UC_Step
+Ana --> UC_Undo
+Ana --> UC_Apply
+Ana --> UC_Map
+Ana --> UC_Done
+
+Adm --> UC_Users
+Adm --> UC_Rules
+
+UC_Up ..> UC_Prof : <<include>>\nprofiling automatique
+UC_Prev ..> UC_Step : <<extend>>
+UC_Apply ..> UC_Map : <<précède>>
+UC_Map ..> UC_Dash : <<include>>\nvérifie Date + Amount
+UC_Dash ..> UC_Ins : <<include>>
+
+UC_Prof --> Eng
+UC_Prev --> Eng
+UC_Apply --> Eng
+UC_Dash --> Eng
+UC_Ins --> Eng
+@enduml

@@ -1,0 +1,48 @@
+@startuml sequence-nettoyage-undo
+title Séquence — Nettoyage : aperçu, ajout, Undo, Apply all steps
+autonumber
+
+actor Analyste as U
+participant "Navigateur\n(cleaning.js)" as B
+participant "CleaningController" as CC
+database "Base de données" as DB
+participant "CleaningJob" as J
+participant "Moteur FastAPI" as E
+
+U -> B : choisit colonne Quantity + « Fill missing with median »
+U -> B : clique Preview
+B -> CC : POST /Cleaning/Preview (JSON + RequestVerificationToken)
+CC -> DB : lit les étapes actives
+CC -> E : POST /clean/preview { fileRef, steps actives + nouvelle }
+E --> CC : échantillon avant / après, lignes affectées, score projeté
+CC --> B : CleaningPreviewViewModel (JSON)
+B --> U : tableaux avant/après (cellules modifiées en vert),\nscore 62 → 84
+
+U -> B : clique Add step
+B -> CC : POST /Cleaning/AddStep (form)
+CC -> DB : INSERT CleaningStep (Order = n+1, IsActive = true)
+CC --> B : redirect Workspace/{id}
+B --> U : journal numéroté mis à jour
+
+U -> B : clique Undo sur l'étape 2
+B -> CC : POST /Cleaning/Undo (datasetId, stepId)
+CC -> DB : UPDATE CleaningStep SET IsActive = false
+CC --> B : redirect Workspace/{id}
+B --> U : étape 2 barrée « undone »
+
+U -> B : clique Apply all steps (confirmation)
+B -> CC : POST /Cleaning/ApplyAll/{id}
+CC -> DB : UPDATE Dataset (Status = Cleaning)
+CC -> J : met en file le rejeu
+CC --> B : redirect Workspace/{id} (progression + polling)
+J -> E : POST /clean/apply { rawFileRef, étapes actives triées par Order }
+note right of E
+  Relit le fichier BRUT,
+  rejoue uniquement les étapes actives,
+  écrit storage/cleaned/<guid>.csv,
+  recalcule le score.
+end note
+E --> J : cleanedFileRef, nouveau score, lignes affectées par étape
+J -> DB : UPDATE Dataset (CleanedFilePath, QualityScore = 91, Status = Cleaned)\nUPDATE CleaningStep.AffectedRows
+B --> U : « Cleaned file ready » → Continue to column mapping
+@enduml

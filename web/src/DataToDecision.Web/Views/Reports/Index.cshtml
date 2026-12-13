@@ -1,0 +1,101 @@
+@model ReportsViewModel
+@{
+    ViewData["Title"] = "Reports";
+    var selected = Model.Datasets.FirstOrDefault(d => d.Id == Model.DatasetId);
+    if (selected is not null)
+    {
+        ViewData["DatasetId"] = selected.Id;
+        ViewData["DatasetName"] = selected.Name;
+    }
+
+    static string Size(long? bytes) => bytes is null ? "—"
+        : bytes < 1024 * 1024 ? $"{bytes / 1024.0:0.#} KB" : $"{bytes / 1024.0 / 1024.0:0.#} MB";
+}
+
+<div class="page-header">
+    <div>
+        <h1>Reports &amp; exports</h1>
+        <p class="subtitle">PDF report (dataset info, quality before/after, KPI, charts, insights, cleaning log) or the cleaned dataset as CSV / Excel.</p>
+    </div>
+</div>
+
+<section class="d2d-card mb-4" aria-labelledby="export-title">
+    <div class="d2d-card-header"><h2 id="export-title">New export</h2></div>
+    <div class="d2d-card-body">
+        @if (Model.Datasets.Count == 0)
+        {
+            <p class="text-muted mb-0">No cleaned dataset yet. Exports become available once a dataset has been cleaned.</p>
+        }
+        else
+        {
+            <form asp-controller="Reports" asp-action="Generate" method="post" class="row g-3 align-items-end">
+                <div class="col-md-5">
+                    <label for="r-dataset" class="form-label">Dataset</label>
+                    <select id="r-dataset" name="datasetId" class="form-select" required>
+                        @foreach (var d in Model.Datasets)
+                        {
+                            <option value="@d.Id" selected="@(d.Id == Model.DatasetId)">@d.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <span class="form-label d-block">Format</span>
+                    <div class="btn-group w-100" role="group" aria-label="Format">
+                        <input type="radio" class="btn-check" name="format" id="fmt-pdf" value="PDF" checked />
+                        <label class="btn btn-outline-primary" for="fmt-pdf">PDF report</label>
+                        <input type="radio" class="btn-check" name="format" id="fmt-csv" value="CSV" />
+                        <label class="btn btn-outline-primary" for="fmt-csv">CSV</label>
+                        <input type="radio" class="btn-check" name="format" id="fmt-xlsx" value="XLSX" />
+                        <label class="btn btn-outline-primary" for="fmt-xlsx">Excel</label>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <button type="submit" class="btn btn-primary w-100" data-busy-text="Generating…">Generate</button>
+                </div>
+            </form>
+        }
+    </div>
+</section>
+
+<section class="d2d-card" aria-labelledby="history-title">
+    <div class="d2d-card-header">
+        <h2 id="history-title">History</h2>
+        <span class="text-muted small">@Model.Reports.Count file(s)</span>
+    </div>
+    @if (Model.Reports.Count == 0)
+    {
+        <div class="empty-state py-4"><p class="mb-0">No report generated yet.</p></div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table d2d-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Dataset</th>
+                        <th scope="col">Format</th>
+                        <th scope="col">Generated</th>
+                        <th scope="col">By</th>
+                        <th scope="col" class="num">Size</th>
+                        <th scope="col" class="text-end">Download</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in Model.Reports.OrderByDescending(r => r.GeneratedAt))
+                    {
+                        <tr>
+                            <td class="fw-semibold">@r.DatasetName</td>
+                            <td><span class="d2d-badge @(r.Format == "PDF" ? "badge-primary" : "badge-neutral")">@r.Format</span></td>
+                            <td class="text-muted small text-nowrap">@r.GeneratedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                            <td class="text-muted small">@(r.GeneratedBy ?? "—")</td>
+                            <td class="num">@Size(r.FileSizeBytes)</td>
+                            <td class="text-end">
+                                <a class="btn btn-sm btn-outline-primary" asp-controller="Reports" asp-action="Download" asp-route-id="@r.Id">Download</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>

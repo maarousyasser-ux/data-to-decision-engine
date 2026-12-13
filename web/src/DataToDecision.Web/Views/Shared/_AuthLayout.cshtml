@@ -1,0 +1,40 @@
+@* Layout of the Login / Register pages (no sidebar). *@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] · DataToDecision</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <div class="auth-page">
+        <aside class="auth-aside">
+            <div class="sidebar-brand p-0 text-white"><span class="brand-mark">D2D</span> DataToDecision</div>
+            <div>
+                <h2>From a raw file to a decision you can defend.</h2>
+                <ol class="auth-steps">
+                    <li><span>1</span> Upload a CSV or Excel file</li>
+                    <li><span>2</span> Measure its quality /100</li>
+                    <li><span>3</span> Clean it — every step can be undone</li>
+                    <li><span>4</span> Map columns to business roles</li>
+                    <li><span>5</span> Read KPI and charts</li>
+                    <li><span>6</span> Act on evidence-based insights</li>
+                </ol>
+            </div>
+            <small style="color:#a5b4fc">EMSI Casablanca · 4IIR · 2026</small>
+        </aside>
+        <main class="auth-form-wrap" role="main">
+            <div class="auth-form">
+                @RenderBody()
+            </div>
+        </main>
+    </div>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

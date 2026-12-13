@@ -1,0 +1,84 @@
+@model InsightsViewModel
+@{
+    ViewData["Title"] = "Insights";
+    if (Model.DatasetId is not null)
+    {
+        ViewData["DatasetId"] = Model.DatasetId;
+        ViewData["DatasetName"] = Model.DatasetName;
+    }
+    var filters = new[] { "All", "High", "Medium", "Info", "Done" };
+    var ordered = Model.Insights
+        .OrderBy(i => i.IsDone)
+        .ThenBy(i => Array.IndexOf(InsightSeverities.All, i.Severity))
+        .ThenByDescending(i => i.CreatedAt);
+}
+
+<div class="page-header">
+    <div>
+        <h1>Insights</h1>
+        <p class="subtitle">Rule-based recommendations. Each one comes with the figure that triggered it and an action to take.</p>
+    </div>
+</div>
+
+<div class="insight-counters">
+    <div class="insight-counter high"><div class="small text-muted">High</div><div class="count" data-count="High">@Model.HighCount</div></div>
+    <div class="insight-counter medium"><div class="small text-muted">Medium</div><div class="count" data-count="Medium">@Model.MediumCount</div></div>
+    <div class="insight-counter info"><div class="small text-muted">Info</div><div class="count" data-count="Info">@Model.InfoCount</div></div>
+    <div class="insight-counter done"><div class="small text-muted">Done</div><div class="count" data-count="Done">@Model.DoneCount</div></div>
+</div>
+
+<div class="filter-chips mb-3" role="group" aria-label="Filter by priority" id="insight-filters">
+    @foreach (var f in filters)
+    {
+        <a class="btn btn-outline-secondary @(f == Model.Filter ? "active" : "")" aria-pressed="@(f == Model.Filter ? "true" : "false")"
+           data-filter="@f" asp-route-severity="@(f == "All" ? null : f)">@f</a>
+    }
+</div>
+
+@if (Model.Insights.Count == 0)
+{
+    <div class="d2d-card">
+        <div class="empty-state">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z" /></svg>
+            <h3>No insight yet</h3>
+            <p class="mb-0">Insights are generated when a dashboard is built from a cleaned dataset.</p>
+        </div>
+    </div>
+}
+else
+{
+    <div class="d-grid gap-3" id="insight-list">
+        @foreach (var i in ordered)
+        {
+            <article class="d2d-card insight-card sev-@i.Severity @(i.IsDone ? "is-done" : "")" data-severity="@i.Severity" data-status="@i.Status">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <partial name="_StatusBadge" model="i.Severity" />
+                        <span class="status-slot"><partial name="_StatusBadge" model="i.Status" /></span>
+                        @if (Model.DatasetId is null && !string.IsNullOrEmpty(i.DatasetName))
+                        {
+                            <span class="small text-muted">@i.DatasetName</span>
+                        }
+                    </div>
+                    <span class="small text-muted">@i.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</span>
+                </div>
+                <h3>@i.Title</h3>
+                <div class="insight-evidence"><span class="text-muted">Evidence:</span> @i.Evidence</div>
+                <div class="d-flex flex-wrap justify-content-between align-items-end gap-2">
+                    <div class="insight-reco"><strong>Recommended action:</strong> @i.Recommendation</div>
+                    @if (Model.CanMarkDone && !i.IsDone)
+                    {
+                        <form asp-controller="Insights" asp-action="MarkDone" asp-route-id="@i.Id" method="post" class="m-0 mark-done-form">
+                            <button type="submit" class="btn btn-sm btn-outline-success">✓ Mark as done</button>
+                        </form>
+                    }
+                </div>
+            </article>
+        }
+        <div class="d2d-card empty-state" id="filter-empty" hidden><p class="mb-0">No insight for this filter.</p></div>
+    </div>
+}
+
+@section Scripts {
+    <script src="~/js/insights.js" asp-append-version="true"></script>
+}

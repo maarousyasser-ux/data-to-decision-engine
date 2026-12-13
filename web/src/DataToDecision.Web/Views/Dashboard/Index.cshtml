@@ -1,0 +1,203 @@
+@model DashboardViewModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Dashboard";
+    ViewData["DatasetId"] = Model.DatasetId;
+    ViewData["DatasetName"] = Model.DatasetName;
+
+    var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    var hasData = Model.MonthlyRevenue.Values.Count > 0;
+    var categories = Model.CategoryRevenue.Labels.Zip(Model.CategoryRevenue.Values).ToList();
+}
+
+<div class="page-header">
+    <div>
+        <h1>Decision dashboard</h1>
+        <p class="subtitle">@Model.DatasetName@(string.IsNullOrEmpty(Model.PeriodLabel) ? "" : " · " + Model.PeriodLabel)</p>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-outline-primary" asp-controller="Insights" asp-action="Index" asp-route-id="@Model.DatasetId">All insights</a>
+        <form asp-controller="Reports" asp-action="Generate" method="post" class="d-inline">
+            <input type="hidden" name="datasetId" value="@Model.DatasetId" />
+            <input type="hidden" name="format" value="PDF" />
+            <button type="submit" class="btn btn-primary" data-busy-text="Generating…">Export report</button>
+        </form>
+    </div>
+</div>
+
+<form method="get" asp-controller="Dashboard" asp-action="Index" asp-route-id="@Model.DatasetId" class="d2d-card d2d-card-body mb-4 filter-bar" aria-label="Filters">
+    <div>
+        <label for="f-from" class="form-label small mb-1">From</label>
+        <input id="f-from" type="date" name="From" value="@Model.Filter.From?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+    </div>
+    <div>
+        <label for="f-to" class="form-label small mb-1">To</label>
+        <input id="f-to" type="date" name="To" value="@Model.Filter.To?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+    </div>
+    @if (Model.AvailableCategories.Count > 0)
+    {
+        <div>
+            <label for="f-cat" class="form-label small mb-1">Category</label>
+            <select id="f-cat" name="Category" class="form-select form-select-sm">
+                <option value="">All categories</option>
+                @foreach (var c in Model.AvailableCategories)
+                {
+                    <option value="@c" selected="@(c == Model.Filter.Category)">@c</option>
+                }
+            </select>
+        </div>
+    }
+    @if (Model.AvailableRegions.Count > 0)
+    {
+        <div>
+            <label for="f-region" class="form-label small mb-1">Region</label>
+            <select id="f-region" name="Region" class="form-select form-select-sm">
+                <option value="">All regions</option>
+                @foreach (var r in Model.AvailableRegions)
+                {
+                    <option value="@r" selected="@(r == Model.Filter.Region)">@r</option>
+                }
+            </select>
+        </div>
+    }
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-sm btn-primary">Apply</button>
+        @if (Model.Filter.IsActive)
+        {
+            <a class="btn btn-sm btn-outline-secondary" asp-controller="Dashboard" asp-action="Index" asp-route-id="@Model.DatasetId">Reset</a>
+        }
+    </div>
+</form>
+
+<div class="kpi-grid">
+    @foreach (var kpi in Model.Kpis)
+    {
+        <partial name="_KpiCard" model="kpi" />
+    }
+</div>
+
+@if (!hasData)
+{
+    <div class="d2d-card">
+        <div class="empty-state">
+            <h3>No data for these filters</h3>
+            <p class="mb-0">Widen the period or reset the filters.</p>
+        </div>
+    </div>
+}
+else
+{
+    <div class="row g-4 mb-4">
+        <div class="col-xl-8">
+            <section class="d2d-card h-100" aria-labelledby="trend-title">
+                <div class="d2d-card-header">
+                    <h2 id="trend-title">Monthly revenue (@Model.Currency)</h2>
+                </div>
+                <div class="d2d-card-body">
+                    <div class="chart-box tall"><canvas id="revenue-chart" role="img" aria-label="Line chart of monthly revenue"></canvas></div>
+                    <details class="mt-3 small">
+                        <summary>Show as table</summary>
+                        <div class="table-responsive mt-2">
+                            <table class="table d2d-table">
+                                <thead><tr><th scope="col">Month</th><th scope="col" class="num">Revenue</th>@if (Model.PreviousPeriodRevenue is not null) { <th scope="col" class="num">Previous period</th> }</tr></thead>
+                                <tbody>
+                                    @for (var i = 0; i < Model.MonthlyRevenue.Labels.Count; i++)
+                                    {
+                                        <tr>
+                                            <td>@Model.MonthlyRevenue.Labels[i]</td>
+                                            <td class="num">@Model.MonthlyRevenue.Values[i].ToString("N0")</td>
+                                            @if (Model.PreviousPeriodRevenue is not null)
+                                            {
+                                                <td class="num">@(i < Model.PreviousPeriodRevenue.Values.Count ? Model.PreviousPeriodRevenue.Values[i].ToString("N0") : "—")</td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                </div>
+            </section>
+        </div>
+
+        <div class="col-xl-4">
+            <section class="d2d-card h-100" aria-labelledby="top-insights-title">
+                <div class="d2d-card-header">
+                    <h2 id="top-insights-title">Key insights</h2>
+                    <a class="small" asp-controller="Insights" asp-action="Index" asp-route-id="@Model.DatasetId">See all</a>
+                </div>
+                @if (Model.TopInsights.Count == 0)
+                {
+                    <div class="empty-state py-4"><p class="mb-0 small">No open insight — nothing needs your attention.</p></div>
+                }
+                else
+                {
+                    @foreach (var insight in Model.TopInsights)
+                    {
+                        <article class="insight-card sev-@insight.Severity border-bottom">
+                            <partial name="_StatusBadge" model="insight.Severity" />
+                            <h3>@insight.Title</h3>
+                            <div class="small text-muted mb-1">@insight.Evidence</div>
+                            <div class="insight-reco small"><strong>Action:</strong> @insight.Recommendation</div>
+                        </article>
+                    }
+                }
+            </section>
+        </div>
+    </div>
+
+    @if (categories.Count > 0)
+    {
+        <div class="row g-4">
+            <div class="col-xl-8">
+                <section class="d2d-card h-100" aria-labelledby="cat-title">
+                    <div class="d2d-card-header"><h2 id="cat-title">Revenue by category (@Model.Currency)</h2></div>
+                    <div class="d2d-card-body">
+                        <div class="chart-box" style="height: @(Math.Max(220, categories.Count * 38))px">
+                            <canvas id="category-chart" role="img" aria-label="Bar chart of revenue by category, highest first"></canvas>
+                        </div>
+                    </div>
+                </section>
+            </div>
+            <div class="col-xl-4">
+                @{ var total = categories.Sum(c => c.Second); }
+                <section class="d2d-card h-100" aria-labelledby="rank-title">
+                    <div class="d2d-card-header"><h2 id="rank-title">Category ranking</h2></div>
+                    <div class="table-responsive">
+                        <table class="table d2d-table">
+                            <thead><tr><th scope="col">#</th><th scope="col">Category</th><th scope="col" class="num">Share</th></tr></thead>
+                            <tbody>
+                                @for (var i = 0; i < categories.Count; i++)
+                                {
+                                    var share = total == 0 ? 0 : categories[i].Second / total * 100;
+                                    <tr>
+                                        <td class="text-muted">@(i + 1)</td>
+                                        <td>
+                                            @categories[i].First
+                                            @if (i == 0) { <span class="d2d-badge badge-good ms-1">best</span> }
+                                            else if (i == categories.Count - 1 && categories.Count > 2) { <span class="d2d-badge badge-neutral ms-1">lowest</span> }
+                                        </td>
+                                        <td class="num">@share.ToString("0.#") %</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </div>
+    }
+}
+
+<script type="application/json" id="dashboard-data">@Html.Raw(JsonSerializer.Serialize(new
+{
+    currency = Model.Currency,
+    monthly = Model.MonthlyRevenue,
+    previous = Model.PreviousPeriodRevenue,
+    categories = Model.CategoryRevenue
+}, json))</script>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="~/js/dashboard.js" asp-append-version="true"></script>
+}
