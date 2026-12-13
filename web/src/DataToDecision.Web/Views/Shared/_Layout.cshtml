@@ -1,48 +1,77 @@
-﻿<!DOCTYPE html>
+@{
+    var title = ViewData["Title"] as string ?? "DataToDecision";
+    var userName = User.Identity?.Name ?? "Guest";
+    var initials = string.Concat(userName.Split('@')[0].Split('.', '-', '_', ' ').Where(p => p.Length > 0).Take(2).Select(p => char.ToUpperInvariant(p[0])));
+}
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - DataToDecision.Web</title>
-    <script type="importmap"></script>
+    <title>@title · DataToDecision</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/DataToDecision.Web.styles.css" asp-append-version="true" />
+    @await RenderSectionAsync("Styles", required: false)
 </head>
 <body>
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
-            <div class="container-fluid">
-                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">DataToDecision.Web</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
+    <a class="visually-hidden-focusable position-absolute top-0 start-0 p-2 bg-white" href="#main">Skip to content</a>
+
+    <div class="app-shell">
+        <partial name="_Sidebar" />
+
+        <div class="app-main">
+            <header class="app-topbar">
+                <button class="btn btn-outline-secondary btn-sm d-lg-none" type="button"
+                        data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-controls="sidebar" aria-label="Open navigation">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
                 </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-        </nav>
-    </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb">
+                        @if (ViewData["DatasetName"] is string datasetName)
+                        {
+                            <li class="breadcrumb-item"><a asp-controller="Datasets" asp-action="Index">My Datasets</a></li>
+                            <li class="breadcrumb-item text-truncate" style="max-width: 16rem">@datasetName</li>
+                        }
+                        <li class="breadcrumb-item active" aria-current="page">@title</li>
+                    </ol>
+                </nav>
+
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <div class="user-chip">
+                        <span class="user-name text-muted">@userName</span>
+                        <span class="avatar" aria-hidden="true">@initials</span>
+                    </div>
+                }
+            </header>
+
+            <main id="main" class="app-content" role="main">
+                @if (TempData["Success"] is string success)
+                {
+                    <div class="alert alert-success alert-dismissible fade show" role="status">
+                        @success
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                }
+                @if (TempData["Error"] is string error)
+                {
+                    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                        @error
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                }
+
+                @RenderBody()
+            </main>
+        </div>
     </div>
 
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - DataToDecision.Web - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-        </div>
-    </footer>
-    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    @* Antiforgery token read by site.js for fetch() calls (header RequestVerificationToken). *@
+    <div id="af-token" hidden>@Html.AntiForgeryToken()</div>
+
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)

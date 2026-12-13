@@ -1,0 +1,149 @@
+@model DatasetListViewModel
+@{
+    ViewData["Title"] = "My Datasets";
+    var maxMb = Model.MaxUploadBytes / 1024 / 1024;
+    var accept = string.Join(",", Model.AllowedExtensions);
+
+    static string ScoreClass(int score) => score >= 80 ? "score-high" : score >= 60 ? "score-mid" : "score-low";
+}
+
+<div class="page-header">
+    <div>
+        <h1>My Datasets</h1>
+        <p class="subtitle">Upload a CSV or Excel file. The original file is stored read-only; every treatment works on a copy.</p>
+    </div>
+</div>
+
+@if (Model.CanUpload)
+{
+    <section class="d2d-card mb-4" aria-labelledby="upload-title">
+        <div class="d2d-card-body">
+            <h2 id="upload-title" class="visually-hidden">Upload a dataset</h2>
+            <form id="upload-form" asp-controller="Datasets" asp-action="Upload" method="post" enctype="multipart/form-data"
+                  data-max-bytes="@Model.MaxUploadBytes" data-allowed="@accept">
+                <div id="dropzone" class="dropzone">
+                    <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" /></svg>
+                    <p class="mb-1 fw-semibold" id="dropzone-text">Drag and drop your file here</p>
+                    <p class="text-muted small mb-3">CSV or XLSX · @maxMb MB max</p>
+                    <label class="btn btn-primary" for="file-input">Choose file</label>
+                    <input id="file-input" name="file" type="file" accept="@accept" class="visually-hidden" required aria-describedby="dropzone-text upload-error" />
+
+                    <div id="upload-selected" class="mt-3" hidden>
+                        <span class="file-name" id="upload-file-name"></span>
+                        <span class="text-muted small ms-1" id="upload-file-size"></span>
+                    </div>
+
+                    <div id="upload-progress-wrap" class="mt-3 mx-auto" style="max-width: 420px" hidden>
+                        <div class="progress upload-progress" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                            <div class="progress-bar" id="upload-progress-bar" style="width: 0%"></div>
+                        </div>
+                        <div class="small text-muted mt-1" id="upload-progress-text">Uploading…</div>
+                    </div>
+
+                    <div id="upload-error" class="text-danger small mt-3" role="alert" hidden></div>
+
+                    @* Without JavaScript the form is posted normally. *@
+                    <noscript><button type="submit" class="btn btn-outline-primary mt-3">Upload</button></noscript>
+                </div>
+            </form>
+        </div>
+    </section>
+}
+
+<section class="d2d-card" aria-labelledby="list-title">
+    <div class="d2d-card-header">
+        <h2 id="list-title">Datasets <span class="text-muted fw-normal">(@Model.Datasets.Count)</span></h2>
+    </div>
+
+    @if (Model.Datasets.Count == 0)
+    {
+        <div class="empty-state">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3" /></svg>
+            <h3>No dataset yet</h3>
+            <p class="mb-0">@(Model.CanUpload ? "Upload your first file above to start the analysis." : "No dataset has been shared with you yet.")</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table d2d-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Name</th>
+                        @if (Model.ShowOwner) { <th scope="col">Owner</th> }
+                        <th scope="col" class="num">Rows</th>
+                        <th scope="col" class="num">Columns</th>
+                        <th scope="col">Quality score</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Uploaded</th>
+                        <th scope="col" class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var d in Model.Datasets)
+                    {
+                        var busy = DatasetStatuses.IsBusy(d.Status);
+                        @* Razor drops the attribute when the value is null: only busy rows are polled. *@
+                        <tr data-poll-status-url="@(busy ? Url.Action("Status", "Datasets", new { id = d.Id }) : null)">
+                            <td class="fw-semibold" style="min-width: 160px; word-break: break-word">@d.Name</td>
+                            @if (Model.ShowOwner) { <td class="text-muted small">@d.OwnerEmail</td> }
+                            <td class="num">@(d.RowCount?.ToString("N0") ?? "—")</td>
+                            <td class="num">@(d.ColumnCount?.ToString() ?? "—")</td>
+                            <td>
+                                @if (d.QualityScore is int score)
+                                {
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="tabular fw-semibold" style="min-width: 2.2rem">@score</span>
+                                        <div class="score-bar @ScoreClass(score) flex-grow-1" style="max-width: 90px" aria-hidden="true"><span style="width: @score%"></span></div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">—</span>
+                                }
+                            </td>
+                            <td>
+                                <partial name="_StatusBadge" model="d.Status" />
+                                @if (d.Status == DatasetStatuses.Failed && !string.IsNullOrEmpty(d.ErrorMessage))
+                                {
+                                    <div class="small text-danger mt-1">@d.ErrorMessage</div>
+                                }
+                            </td>
+                            <td class="text-muted small text-nowrap">@d.UploadedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                            <td class="text-end"><div class="d-inline-flex flex-nowrap gap-1">
+                                @switch (d.Status)
+                                {
+                                    case DatasetStatuses.Uploaded:
+                                    case DatasetStatuses.Profiling:
+                                    case DatasetStatuses.Cleaning:
+                                        <a class="btn btn-sm btn-outline-secondary" asp-controller="Profiling" asp-action="Report" asp-route-id="@d.Id">View progress</a>
+                                        break;
+                                    case DatasetStatuses.NeedsCleaning:
+                                        <a class="btn btn-sm btn-primary" asp-controller="Profiling" asp-action="Report" asp-route-id="@d.Id">View profile</a>
+                                        break;
+                                    case DatasetStatuses.Cleaned:
+                                        <a class="btn btn-sm btn-primary" asp-controller="Dashboard" asp-action="Index" asp-route-id="@d.Id">Dashboard</a>
+                                        break;
+                                    default:
+                                        <a class="btn btn-sm btn-outline-secondary" asp-controller="Profiling" asp-action="Report" asp-route-id="@d.Id">Details</a>
+                                        break;
+                                }
+                                @if (Model.CanUpload)
+                                {
+                                    <form asp-controller="Datasets" asp-action="Delete" asp-route-id="@d.Id" method="post" class="d-inline"
+                                          data-confirm="Delete “@d.Name” and all its derived files (cleaned file, reports)? This cannot be undone.">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete @d.Name">Delete</button>
+                                    </form>
+                                }
+                            </div></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@section Scripts {
+    <script src="~/js/upload.js" asp-append-version="true"></script>
+}

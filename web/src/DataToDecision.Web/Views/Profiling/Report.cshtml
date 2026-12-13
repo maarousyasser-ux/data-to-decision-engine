@@ -1,0 +1,160 @@
+@model ProfilingViewModel
+@{
+    ViewData["Title"] = "Profiling";
+    ViewData["DatasetId"] = Model.DatasetId;
+    ViewData["DatasetName"] = Model.DatasetName;
+
+    var busy = DatasetStatuses.IsBusy(Model.Status);
+    var scoreTone = Model.QualityScore >= 80 ? "good" : Model.QualityScore >= 60 ? "warning" : "danger";
+
+    static string IssueBadge(string issue) => issue switch
+    {
+        "Missing" => "badge-medium",
+        "Outliers" => "badge-high",
+        "Duplicates" => "badge-high",
+        "Format" => "badge-info",
+        _ => "badge-good",
+    };
+}
+
+<div class="page-header">
+    <div>
+        <h1>Data quality report</h1>
+        <p class="subtitle">
+            <span class="fw-semibold text-body">@Model.DatasetName</span>
+            @if (!busy && Model.Status != DatasetStatuses.Failed)
+            {
+                <span> · @Model.RowCount.ToString("N0") rows · @Model.ColumnCount columns</span>
+            }
+            <span class="ms-2"><partial name="_StatusBadge" model="Model.Status" /></span>
+        </p>
+    </div>
+    @if (!busy && Model.Status != DatasetStatuses.Failed)
+    {
+        <div class="page-actions">
+            @if (Model.Status == DatasetStatuses.Cleaned)
+            {
+                <a class="btn btn-outline-primary" asp-controller="Dashboard" asp-action="Index" asp-route-id="@Model.DatasetId">Open dashboard</a>
+            }
+            @if (Model.CanEdit)
+            {
+                <a class="btn btn-primary" asp-controller="Cleaning" asp-action="Workspace" asp-route-id="@Model.DatasetId">
+                    @(Model.Status == DatasetStatuses.Cleaned ? "Edit cleaning" : "Start cleaning") →
+                </a>
+            }
+        </div>
+    }
+</div>
+
+@if (busy)
+{
+    <section class="d2d-card" data-poll-status-url="@Url.Action("Status", "Datasets", new { id = Model.DatasetId })">
+        <div class="d2d-card-body busy-panel">
+            <div class="spinner-border text-primary" role="status" aria-hidden="true"></div>
+            <div class="flex-grow-1">
+                <h2 class="h6 mb-1">@(Model.Status == DatasetStatuses.Cleaning ? "Applying cleaning steps…" : "Analysing your file…")</h2>
+                <p class="text-muted small mb-2">Detecting column types, missing values, duplicates, outliers and format problems. This page refreshes automatically.</p>
+                <div class="progress upload-progress" role="progressbar" aria-label="Processing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="10">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated" data-progress style="width: 10%"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+}
+else if (Model.Status == DatasetStatuses.Failed)
+{
+    <div class="alert alert-danger" role="alert">
+        <strong>The analysis failed.</strong> @(Model.ErrorMessage ?? "The file could not be read. Check that it is a valid CSV or XLSX file with a header row.")
+    </div>
+    <a class="btn btn-outline-secondary" asp-controller="Datasets" asp-action="Index">Back to My Datasets</a>
+}
+else
+{
+    <div class="kpi-grid">
+        <partial name="_KpiCard" model='new KpiCardViewModel { Label = "Quality score", Value = Model.QualityScore + " / 100", Tone = scoreTone, Hint = Model.QualityScore >= 80 ? "Good — ready for analysis" : "Cleaning recommended" }' />
+        <partial name="_KpiCard" model='new KpiCardViewModel { Label = "Missing values", Value = Model.MissingCells.ToString("N0"), Hint = Model.MissingPct.ToString("0.#") + " % of all cells", Tone = Model.MissingCells > 0 ? "warning" : "good" }' />
+        <partial name="_KpiCard" model='new KpiCardViewModel { Label = "Duplicate rows", Value = Model.DuplicateRows.ToString("N0"), Hint = "Identical rows", Tone = Model.DuplicateRows > 0 ? "danger" : "good" }' />
+        <partial name="_KpiCard" model='new KpiCardViewModel { Label = "Outliers", Value = Model.OutlierCount.ToString("N0"), Hint = "Outside Q1 − 1.5·IQR / Q3 + 1.5·IQR", Tone = Model.OutlierCount > 0 ? "warning" : "good" }' />
+        <partial name="_KpiCard" model='new KpiCardViewModel { Label = "Format issues", Value = Model.FormatIssues.ToString("N0"), Hint = "Mixed dates, case, numbers as text", Tone = Model.FormatIssues > 0 ? "warning" : "good" }' />
+    </div>
+
+    <section class="d2d-card" aria-labelledby="columns-title">
+        <div class="d2d-card-header">
+            <h2 id="columns-title">Columns</h2>
+            @if (Model.CanEdit)
+            {
+                <span class="text-muted small">Wrong type? Change it in the list — the profile is recomputed.</span>
+            }
+        </div>
+        <div class="table-responsive">
+            <table class="table d2d-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Column</th>
+                        <th scope="col">Type</th>
+                        <th scope="col">Missing</th>
+                        <th scope="col">Problem</th>
+                        <th scope="col">Suggested fix</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in Model.Columns)
+                    {
+                        <tr>
+                            <th scope="row" class="fw-semibold">@c.ColumnName</th>
+                            <td style="min-width: 130px">
+                                @if (Model.CanEdit)
+                                {
+                                    <form asp-controller="Profiling" asp-action="SetType" method="post" class="m-0">
+                                        <input type="hidden" name="datasetId" value="@Model.DatasetId" />
+                                        <input type="hidden" name="columnName" value="@c.ColumnName" />
+                                        <select name="type" class="form-select form-select-sm" data-autosubmit aria-label="Type of @c.ColumnName">
+                                            @foreach (var t in ProfilingViewModel.ColumnTypes)
+                                            {
+                                                <option value="@t" selected="@(t == c.DetectedType)">@t</option>
+                                            }
+                                        </select>
+                                    </form>
+                                }
+                                else
+                                {
+                                    @c.DetectedType
+                                }
+                            </td>
+                            <td style="min-width: 120px">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="tabular" style="min-width: 3rem">@c.MissingPct.ToString("0.#") %</span>
+                                    <div class="score-bar @(c.MissingPct > 10 ? "score-low" : c.MissingPct > 0 ? "score-mid" : "score-high")" style="width: 60px" aria-hidden="true">
+                                        <span style="width: @(c.MissingPct == 0 ? 100 : Math.Min(100, c.MissingPct))%"></span>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                @if (c.IssueType == "None")
+                                {
+                                    <span class="d2d-badge badge-good"><span class="dot" aria-hidden="true"></span>OK</span>
+                                }
+                                else
+                                {
+                                    <span class="d2d-badge @IssueBadge(c.IssueType)"><span class="dot" aria-hidden="true"></span>@c.IssueType</span>
+                                    @if (!string.IsNullOrEmpty(c.IssueDetail))
+                                    {
+                                        <div class="small text-muted mt-1">@c.IssueDetail</div>
+                                    }
+                                }
+                            </td>
+                            <td class="small">@(c.SuggestedFix ?? "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    @if (Model.CanEdit)
+    {
+        <div class="d-flex justify-content-end mt-3">
+            <a class="btn btn-primary" asp-controller="Cleaning" asp-action="Workspace" asp-route-id="@Model.DatasetId">Start cleaning →</a>
+        </div>
+    }
+}

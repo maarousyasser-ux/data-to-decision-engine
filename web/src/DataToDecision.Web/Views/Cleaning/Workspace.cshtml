@@ -1,0 +1,204 @@
+@model CleaningViewModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Cleaning";
+    ViewData["DatasetId"] = Model.DatasetId;
+    ViewData["DatasetName"] = Model.DatasetName;
+
+    var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    var busy = DatasetStatuses.IsBusy(Model.Status);
+
+    static string ScoreClass(int score) => score >= 80 ? "score-high" : score >= 60 ? "score-mid" : "score-low";
+}
+
+<div class="page-header">
+    <div>
+        <h1>Cleaning workspace</h1>
+        <p class="subtitle">Add fixes one by one. Nothing touches the original file: the active steps are replayed on a copy when you apply them.</p>
+    </div>
+
+    <div class="d2d-card px-3 py-2">
+        <div class="score-progress" aria-live="polite">
+            <div class="text-center">
+                <div class="score-ring @ScoreClass(Model.InitialScore)" style="--value: @Model.InitialScore"><span>@Model.InitialScore</span></div>
+                <div class="small text-muted mt-1">Before</div>
+            </div>
+            <span class="arrow" aria-hidden="true">→</span>
+            <div class="text-center">
+                @{ var projected = Model.ProjectedScore ?? Model.InitialScore; }
+                <div id="projected-ring" class="score-ring @ScoreClass(projected)" style="--value: @projected"><span id="projected-score">@(Model.ProjectedScore?.ToString() ?? "?")</span></div>
+                <div class="small text-muted mt-1">After</div>
+            </div>
+            <div id="score-gain" class="gain">
+                @if (Model.ProjectedScore is int p && p != Model.InitialScore)
+                {
+                    @((p > Model.InitialScore ? "+" : "") + (p - Model.InitialScore) + " pts")
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (busy)
+{
+    <section class="d2d-card mb-4" data-poll-status-url="@Url.Action("Status", "Datasets", new { id = Model.DatasetId })">
+        <div class="d2d-card-body busy-panel">
+            <div class="spinner-border text-primary" role="status" aria-hidden="true"></div>
+            <div>
+                <h2 class="h6 mb-1">Applying @Model.ActiveStepCount step(s) to the raw file…</h2>
+                <p class="text-muted small mb-0">The cleaned file and the new quality score will appear here automatically.</p>
+            </div>
+        </div>
+    </section>
+}
+else if (Model.Status == DatasetStatuses.Cleaned)
+{
+    <div class="alert alert-success d-flex flex-wrap align-items-center justify-content-between gap-2" role="status">
+        <span><strong>Cleaned file ready.</strong> You can still add or undo steps and apply again.</span>
+        <a class="btn btn-sm btn-success" asp-controller="Mapping" asp-action="Index" asp-route-id="@Model.DatasetId">Continue to column mapping →</a>
+    </div>
+}
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <section class="d2d-card mb-4" aria-labelledby="addfix-title">
+            <div class="d2d-card-header"><h2 id="addfix-title">Add a fix</h2></div>
+            <div class="d2d-card-body">
+                <form id="step-form" asp-controller="Cleaning" asp-action="AddStep" method="post">
+                    <input type="hidden" name="DatasetId" value="@Model.DatasetId" />
+
+                    <div class="mb-3">
+                        <label for="step-column" class="form-label">Column</label>
+                        <select id="step-column" name="ColumnName" class="form-select">
+                            @foreach (var c in Model.Columns)
+                            {
+                                <option value="@c.Name" data-type="@c.Type" data-suggested="@c.SuggestedStrategy">
+                                    @c.Name (@c.Type)@(string.IsNullOrEmpty(c.Issue) ? "" : " — " + c.Issue)
+                                </option>
+                            }
+                        </select>
+                        <div class="form-text" id="column-help"></div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="step-action" class="form-label">Choose a fix</label>
+                        <select id="step-action" name="Action" class="form-select" required>
+                            <option value="">— Choose a fix —</option>
+                            @foreach (var group in Model.Strategies.GroupBy(s => s.Group))
+                            {
+                                <optgroup label="@group.Key">
+                                    @foreach (var s in group)
+                                    {
+                                        <option value="@s.Key" data-applies-to="@s.AppliesTo" data-needs-value="@(s.NeedsValue ? "true" : "false")" data-dataset-wide="@(s.IsDatasetWide ? "true" : "false")">@s.Label</option>
+                                    }
+                                </optgroup>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="mb-3" id="value-group" hidden>
+                        <label for="step-value" class="form-label">Replacement value</label>
+                        <input id="step-value" name="Value" class="form-control" placeholder="e.g. 0 or Unknown" />
+                    </div>
+
+                    <div id="step-error" class="text-danger small mb-2" role="alert" hidden></div>
+
+                    <div class="d-flex gap-2">
+                        <button type="button" id="preview-btn" class="btn btn-outline-primary flex-fill">Preview</button>
+                        <button type="submit" class="btn btn-primary flex-fill" data-busy-text="Adding…">Add step</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <section class="d2d-card" aria-labelledby="journal-title">
+            <div class="d2d-card-header">
+                <h2 id="journal-title">Cleaning log</h2>
+                <span class="text-muted small">@Model.ActiveStepCount active / @Model.Steps.Count</span>
+            </div>
+            @if (Model.Steps.Count == 0)
+            {
+                <div class="empty-state py-4">
+                    <h3>No step yet</h3>
+                    <p class="mb-0 small">Choose a column and a fix, preview it, then add it to the log.</p>
+                </div>
+            }
+            else
+            {
+                <ol class="journal">
+                    @foreach (var s in Model.Steps.OrderBy(s => s.Order))
+                    {
+                        <li class="@(s.IsActive ? "" : "undone")">
+                            <span class="num">@s.Order</span>
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="step-title">@s.ActionLabel@(string.IsNullOrEmpty(s.ColumnName) ? "" : " · " + s.ColumnName)</div>
+                                <div class="step-meta">
+                                    @s.AffectedRows.ToString("N0") row(s) affected
+                                    @if (!string.IsNullOrEmpty(s.Parameters)) { <span> · @s.Parameters</span> }
+                                    · @s.CreatedAt.ToLocalTime().ToString("dd MMM, HH:mm")
+                                    @if (!s.IsActive) { <span> · <strong>undone</strong></span> }
+                                </div>
+                            </div>
+                            @if (s.IsActive && !busy)
+                            {
+                                <form asp-controller="Cleaning" asp-action="Undo" method="post" class="m-0">
+                                    <input type="hidden" name="datasetId" value="@Model.DatasetId" />
+                                    <input type="hidden" name="stepId" value="@s.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="Undo step @s.Order">Undo</button>
+                                </form>
+                            }
+                        </li>
+                    }
+                </ol>
+            }
+            <div class="d2d-card-body border-top">
+                <form asp-controller="Cleaning" asp-action="ApplyAll" asp-route-id="@Model.DatasetId" method="post"
+                      data-confirm="Replay the @Model.ActiveStepCount active step(s) on the raw file and generate the cleaned file?">
+                    <button type="submit" class="btn btn-primary w-100" data-busy-text="Applying…" disabled="@(Model.ActiveStepCount == 0 || busy)">
+                        Apply all steps (@Model.ActiveStepCount)
+                    </button>
+                </form>
+            </div>
+        </section>
+    </div>
+
+    <div class="col-lg-7">
+        <section class="d2d-card" aria-labelledby="preview-title">
+            <div class="d2d-card-header">
+                <h2 id="preview-title">Before / after preview</h2>
+                <span id="preview-summary" class="text-muted small" aria-live="polite"></span>
+            </div>
+            <div id="preview-empty" class="empty-state py-5">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+                <h3>Preview a fix</h3>
+                <p class="mb-0 small">Pick a column and a fix, then click <strong>Preview</strong> to see a sample of rows before and after.</p>
+            </div>
+            <div id="preview-loading" class="d2d-card-body text-center text-muted" hidden>
+                <div class="spinner-border spinner-border-sm text-primary me-2" aria-hidden="true"></div> Computing preview…
+            </div>
+            <div id="preview-content" hidden>
+                <div class="px-3 pt-3 small fw-semibold text-muted">BEFORE</div>
+                <div class="preview-wrap"><table class="table d2d-table" id="preview-before"></table></div>
+                <div class="px-3 pt-3 small fw-semibold text-muted border-top">AFTER</div>
+                <div class="preview-wrap"><table class="table d2d-table" id="preview-after"></table></div>
+                <div class="px-3 py-2 small text-muted border-top">
+                    <span class="d2d-badge badge-good">changed</span>
+                    <span class="d2d-badge badge-high ms-1">removed row</span>
+                    · sample of the first rows affected
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<script type="application/json" id="cleaning-data">@Html.Raw(JsonSerializer.Serialize(new
+{
+    datasetId = Model.DatasetId,
+    initialScore = Model.InitialScore,
+    previewUrl = Url.Action("Preview", "Cleaning"),
+    preview = Model.Preview
+}, json))</script>
+
+@section Scripts {
+    <script src="~/js/cleaning.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,125 @@
+@using DataToDecision.Web.Models.ViewModels
+@{
+    var controller = ViewContext.RouteData.Values["controller"] as string ?? "";
+    var action = ViewContext.RouteData.Values["action"] as string ?? "";
+    var datasetId = ViewData["DatasetId"] as int?;
+    var datasetName = ViewData["DatasetName"] as string;
+    var isDecideur = User.IsInRole(AppRoles.Decideur);
+    var isAdmin = User.IsInRole(AppRoles.Admin);
+
+    string Active(string c, string? a = null) =>
+        string.Equals(controller, c, StringComparison.OrdinalIgnoreCase)
+        && (a is null || string.Equals(action, a, StringComparison.OrdinalIgnoreCase)) ? "active" : "";
+
+    // Steps of the guided journey (CDC 1.4). The Décideur is read-only: no Cleaning / Mapping.
+    var steps = new List<(string Controller, string Action, string Label, int Num)>
+    {
+        ("Profiling", "Report", "Profiling", 2),
+        ("Cleaning", "Workspace", "Cleaning", 3),
+        ("Mapping", "Index", "Mapping", 4),
+        ("Dashboard", "Index", "Dashboard", 5),
+    };
+    if (isDecideur)
+    {
+        steps.RemoveAll(s => s.Controller is "Cleaning" or "Mapping");
+    }
+}
+
+<aside id="sidebar" class="sidebar offcanvas-lg offcanvas-start" tabindex="-1" aria-label="Main navigation">
+    <div class="offcanvas-header d-lg-none">
+        <span class="sidebar-brand p-0"><span class="brand-mark">D2D</span> DataToDecision</span>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#sidebar" aria-label="Close"></button>
+    </div>
+
+    <div class="sidebar-inner">
+        <a class="sidebar-brand d-none d-lg-flex" asp-controller="Home" asp-action="Index">
+            <span class="brand-mark">D2D</span> DataToDecision
+        </a>
+
+        <ul class="sidebar-nav">
+            <li>
+                <a class="@Active("Datasets")" asp-controller="Datasets" asp-action="Index">
+                    <span class="step-num">1</span> My Datasets
+                </a>
+            </li>
+        </ul>
+
+        <div class="sidebar-section">Current dataset</div>
+        @if (datasetId is not null)
+        {
+            <div class="sidebar-dataset" title="@datasetName">
+                <small>Working on</small>@datasetName
+            </div>
+        }
+        <ul class="sidebar-nav">
+            @foreach (var step in steps)
+            {
+                <li>
+                    @if (datasetId is not null)
+                    {
+                        <a class="@Active(step.Controller)" asp-controller="@step.Controller" asp-action="@step.Action" asp-route-id="@datasetId">
+                            <span class="step-num">@step.Num</span> @step.Label
+                        </a>
+                    }
+                    else
+                    {
+                        <span class="disabled-link" title="Open a dataset first">
+                            <span class="step-num">@step.Num</span> @step.Label
+                        </span>
+                    }
+                </li>
+            }
+        </ul>
+
+        <div class="sidebar-section">Decisions</div>
+        <ul class="sidebar-nav">
+            <li>
+                <a class="@Active("Insights")" asp-controller="Insights" asp-action="Index" asp-route-id="@datasetId">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z" /></svg>
+                    Insights
+                </a>
+            </li>
+            <li>
+                <a class="@Active("Reports")" asp-controller="Reports" asp-action="Index" asp-route-datasetId="@datasetId">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6M8 13h8M8 17h5" /></svg>
+                    Reports
+                </a>
+            </li>
+        </ul>
+
+        @if (isAdmin)
+        {
+            <div class="sidebar-section">Administration</div>
+            <ul class="sidebar-nav">
+                <li>
+                    <a class="@Active("Admin", "Users")" asp-controller="Admin" asp-action="Users">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="7" r="4" /><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M16 3.1a4 4 0 0 1 0 7.8M22 21v-2a4 4 0 0 0-3-3.9" /></svg>
+                        Users
+                    </a>
+                </li>
+                <li>
+                    <a class="@Active("Admin", "Rules")" asp-controller="Admin" asp-action="Rules">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" /></svg>
+                        Rules &amp; thresholds
+                    </a>
+                </li>
+            </ul>
+        }
+
+        <div class="sidebar-footer">
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <form asp-controller="Account" asp-action="Logout" method="post">
+                    <button type="submit" class="btn btn-sm w-100 text-start" style="color: var(--d2d-sidebar-fg)">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" /></svg>
+                        Sign out
+                    </button>
+                </form>
+            }
+            else
+            {
+                <a class="btn btn-sm btn-primary w-100" asp-controller="Account" asp-action="Login">Sign in</a>
+            }
+        </div>
+    </div>
+</aside>

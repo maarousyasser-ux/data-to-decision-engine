@@ -1,0 +1,114 @@
+// Decision dashboard (A7): monthly revenue line + revenue by category bars (Chart.js 4).
+(function () {
+    "use strict";
+
+    var dataEl = document.getElementById("dashboard-data");
+    if (!dataEl) return;
+    if (!window.Chart) {
+        document.querySelectorAll(".chart-box").forEach(function (box) {
+            box.innerHTML = '<p class="text-muted small">Charts could not be loaded (offline?). Use “Show as table”.</p>';
+        });
+        return;
+    }
+
+    var data = JSON.parse(dataEl.textContent);
+    var INDIGO = "#4f46e5";
+    var PREVIOUS = "#6b7280";   // neutral reference series, always dashed
+    var GRID = "#eef0f3";
+    var TEXT = "#6b7280";
+    var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    var money = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+    var compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+    function fmt(v) { return money.format(v) + " " + data.currency; }
+
+    Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+    Chart.defaults.font.size = 12;
+    Chart.defaults.color = TEXT;
+    Chart.defaults.animation = reduceMotion ? false : Chart.defaults.animation;
+
+    var tooltip = {
+        backgroundColor: "#111827",
+        padding: 10,
+        cornerRadius: 8,
+        boxPadding: 4,
+        callbacks: { label: function (ctx) { return " " + ctx.dataset.label + ": " + fmt(ctx.chart.options.indexAxis === "y" ? ctx.parsed.x : ctx.parsed.y); } }
+    };
+
+    var revenueCanvas = document.getElementById("revenue-chart");
+    if (revenueCanvas && data.monthly && data.monthly.values.length) {
+        var datasets = [{
+            label: "Revenue",
+            data: data.monthly.values,
+            borderColor: INDIGO,
+            backgroundColor: "rgba(79, 70, 229, .08)",
+            fill: true,
+            borderWidth: 2,
+            tension: .3,
+            pointRadius: 3,
+            pointHoverRadius: 6,
+            pointBackgroundColor: INDIGO,
+            pointBorderColor: "#fff",
+            pointBorderWidth: 2
+        }];
+        if (data.previous && data.previous.values.length) {
+            datasets.push({
+                label: "Previous period",
+                data: data.previous.values,
+                borderColor: PREVIOUS,
+                borderDash: [6, 4],
+                borderWidth: 2,
+                tension: .3,
+                pointRadius: 0,
+                pointHoverRadius: 5,
+                fill: false
+            });
+        }
+        new Chart(revenueCanvas, {
+            type: "line",
+            data: { labels: data.monthly.labels, datasets: datasets },
+            options: {
+                maintainAspectRatio: false,
+                interaction: { mode: "index", intersect: false },
+                plugins: {
+                    legend: { display: datasets.length > 1, position: "top", align: "start", labels: { usePointStyle: true, boxWidth: 8 } },
+                    tooltip: tooltip
+                },
+                scales: {
+                    x: { grid: { display: false }, border: { display: false } },
+                    y: { beginAtZero: true, grid: { color: GRID }, border: { display: false }, ticks: { callback: function (v) { return compact.format(v); } } }
+                }
+            }
+        });
+    }
+
+    var categoryCanvas = document.getElementById("category-chart");
+    if (categoryCanvas && data.categories && data.categories.values.length) {
+        new Chart(categoryCanvas, {
+            type: "bar",
+            data: {
+                labels: data.categories.labels,
+                datasets: [{
+                    label: "Revenue",
+                    data: data.categories.values,
+                    backgroundColor: INDIGO,
+                    hoverBackgroundColor: "#4338ca",
+                    borderRadius: 4,
+                    borderSkipped: "start",
+                    barPercentage: .7,
+                    categoryPercentage: .85
+                }]
+            },
+            options: {
+                indexAxis: "y",
+                maintainAspectRatio: false,
+                layout: { padding: { left: 8 } },
+                plugins: { legend: { display: false }, tooltip: tooltip },
+                scales: {
+                    x: { beginAtZero: true, grid: { color: GRID }, border: { display: false }, ticks: { callback: function (v) { return compact.format(v); } } },
+                    y: { grid: { display: false }, border: { display: false } }
+                }
+            }
+        });
+    }
+})();

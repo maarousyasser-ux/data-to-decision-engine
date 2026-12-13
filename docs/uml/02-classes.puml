@@ -1,0 +1,130 @@
+@startuml classes
+title DataToDecision — Diagramme de classes (modèle de données, CDC §5)
+hide empty methods
+skinparam classAttributeIconSize 0
+
+class AppUser {
+  +Id : string
+  +Email : string
+  +PasswordHash : string
+  +FullName : string
+  +Role : Admin | Analyste | Decideur
+  +CreatedAt : DateTime
+}
+
+class Dataset {
+  +Id : int
+  +UserId : string
+  +Name : string
+  +RawFilePath : string  <<lecture seule>>
+  +CleanedFilePath : string?
+  +RowCount : int
+  +ColumnCount : int
+  +QualityScore : int?
+  +Status : DatasetStatus
+  +UploadedAt : DateTime
+}
+
+enum DatasetStatus {
+  Uploaded
+  Profiling
+  NeedsCleaning
+  Cleaning
+  Cleaned
+  Failed
+}
+
+class ProfileSummary {
+  +Id : int
+  +DatasetId : int
+  +MissingPct : decimal
+  +DuplicateRows : int
+  +OutlierCount : int
+  +FormatIssues : int
+  +QualityScore : int
+}
+
+class ColumnProfile {
+  +Id : int
+  +DatasetId : int
+  +ColumnName : string
+  +DetectedType : Date | Number | Category | Text
+  +MissingPct : decimal
+  +IssueType : string
+  +SuggestedFix : string
+}
+
+class CleaningStep {
+  +Id : int
+  +DatasetId : int
+  +Order : int
+  +ColumnName : string?
+  +Action : string
+  +Parameters : json
+  +AffectedRows : int
+  +CreatedAt : DateTime
+  +IsActive : bool
+}
+
+class ColumnMapping {
+  +Id : int
+  +DatasetId : int
+  +ColumnName : string
+  +Role : Date | Amount | Quantity | Category\n| Region | OrderId | Return | Ignore
+}
+
+class KpiSnapshot {
+  +Id : int
+  +DatasetId : int
+  +Revenue : decimal
+  +Orders : int
+  +AvgBasket : decimal
+  +ReturnRate : decimal?
+  +Period : string
+}
+
+class Insight {
+  +Id : int
+  +DatasetId : int
+  +RuleKey : string
+  +Title : string
+  +Severity : High | Medium | Info
+  +Evidence : string
+  +Recommendation : string
+  +Status : Open | Done
+  +CreatedAt : DateTime
+}
+
+class Report {
+  +Id : int
+  +DatasetId : int
+  +Format : PDF | CSV | XLSX
+  +FilePath : string
+  +GeneratedAt : DateTime
+}
+
+class RuleSetting {
+  +Id : int
+  +RuleKey : string
+  +Threshold : decimal
+  +IsEnabled : bool
+}
+
+AppUser "1" -- "0..*" Dataset : possède >
+Dataset "1" *-- "0..1" ProfileSummary
+Dataset "1" *-- "0..*" ColumnProfile
+Dataset "1" *-- "0..*" CleaningStep : journal ordonné >
+Dataset "1" *-- "0..*" ColumnMapping
+Dataset "1" *-- "0..*" KpiSnapshot
+Dataset "1" *-- "0..*" Insight
+Dataset "1" *-- "0..*" Report
+Dataset ..> DatasetStatus
+RuleSetting "1" .. "0..*" Insight : paramètre la règle >
+
+note right of CleaningStep
+  Undo = IsActive passe à false.
+  Le fichier nettoyé est toujours
+  reconstruit depuis RawFilePath en
+  rejouant les étapes actives par Order.
+end note
+@enduml

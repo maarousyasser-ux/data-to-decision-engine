@@ -1,0 +1,30 @@
+@model DataToDecision.Web.Models.ViewModels.KpiCardViewModel
+@{
+    string? deltaClass = null;
+    string? deltaText = null;
+    if (Model.IsAvailable && Model.DeltaPct is decimal delta)
+    {
+        var isUp = delta > 0;
+        deltaClass = delta == 0 ? "flat" : (isUp == Model.HigherIsBetter ? "good" : "bad");
+        deltaText = (delta > 0 ? "▲ +" : delta < 0 ? "▼ " : "") + delta.ToString("0.#") + " %";
+    }
+    var tone = Model.IsAvailable ? Model.Tone : "neutral";
+}
+<div class="kpi-card tone-@tone @(Model.IsAvailable ? "" : "unavailable")">
+    <div class="kpi-label">@Model.Label</div>
+    <div>
+        <span class="kpi-value">@(Model.IsAvailable ? Model.Value : "N/A")</span>
+        @if (deltaText is not null)
+        {
+            <span class="kpi-delta @deltaClass" title="Variation vs previous period">@deltaText</span>
+        }
+    </div>
+    @if (!Model.IsAvailable)
+    {
+        <div class="kpi-hint">@(Model.UnavailableReason ?? "Required column not mapped.")</div>
+    }
+    else if (!string.IsNullOrEmpty(Model.Hint))
+    {
+        <div class="kpi-hint">@Model.Hint</div>
+    }
+</div>

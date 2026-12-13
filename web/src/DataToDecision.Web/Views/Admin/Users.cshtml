@@ -1,0 +1,79 @@
+@model AdminUsersViewModel
+@{
+    ViewData["Title"] = "Users";
+}
+
+<div class="page-header">
+    <div>
+        <h1>Users &amp; roles</h1>
+        <p class="subtitle">
+            <strong>Analyste</strong>: imports, cleans and analyses data ·
+            <strong>Décideur</strong>: read-only dashboards, insights and reports ·
+            <strong>Admin</strong>: everything + users and rules.
+        </p>
+    </div>
+</div>
+
+<section class="d2d-card">
+    <div class="table-responsive">
+        <table class="table d2d-table">
+            <thead>
+                <tr>
+                    <th scope="col">User</th>
+                    <th scope="col">Role</th>
+                    <th scope="col" class="num">Datasets</th>
+                    <th scope="col">Created</th>
+                    <th scope="col">Account</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var u in Model.Users.OrderBy(u => u.FullName))
+                {
+                    var isMe = u.Id == Model.CurrentUserId;
+                    <tr>
+                        <td>
+                            <div class="fw-semibold">@u.FullName @if (isMe) { <span class="text-muted fw-normal small">(you)</span> }</div>
+                            <div class="small text-muted">@u.Email</div>
+                        </td>
+                        <td style="min-width: 150px">
+                            @if (isMe)
+                            {
+                                @AppRoles.Label(u.Role)
+                            }
+                            else
+                            {
+                                <form asp-controller="Admin" asp-action="SetRole" method="post" class="m-0">
+                                    <input type="hidden" name="userId" value="@u.Id" />
+                                    <select name="role" class="form-select form-select-sm" data-autosubmit aria-label="Role of @u.FullName">
+                                        @foreach (var r in Model.Roles)
+                                        {
+                                            <option value="@r" selected="@(r == u.Role)">@AppRoles.Label(r)</option>
+                                        }
+                                    </select>
+                                </form>
+                            }
+                        </td>
+                        <td class="num">@u.DatasetCount</td>
+                        <td class="text-muted small text-nowrap">@u.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</td>
+                        <td>
+                            @if (isMe)
+                            {
+                                <span class="d2d-badge badge-good">Active</span>
+                            }
+                            else
+                            {
+                                <form asp-controller="Admin" asp-action="SetActive" method="post" class="m-0"
+                                      data-confirm="@(u.IsActive ? $"Disable the account of {u.FullName}? They will not be able to sign in." : $"Re-enable the account of {u.FullName}?")">
+                                    <input type="hidden" name="userId" value="@u.Id" />
+                                    <input type="hidden" name="active" value="@(u.IsActive ? "false" : "true")" />
+                                    <span class="d2d-badge @(u.IsActive ? "badge-good" : "badge-neutral") me-2">@(u.IsActive ? "Active" : "Disabled")</span>
+                                    <button type="submit" class="btn btn-sm btn-link p-0">@(u.IsActive ? "Disable" : "Enable")</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

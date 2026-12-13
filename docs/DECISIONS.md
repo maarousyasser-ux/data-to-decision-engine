@@ -80,3 +80,43 @@ logs, and the score recomputed from the output data. The default weights were
 calibrated against the included cleaning API sample: its raw score is about 63
 and its cleaned score is about 92; actual scores depend on the input data and
 the selected active steps.
+
+## Décisions front-end (Amine)
+
+| # | Date | Auteur | Décision | Statut |
+|---|---|---|---|---|
+| D1 | 2026-12-10 | Amine | Langue de l'interface : **anglais** (libellés des maquettes : *Start cleaning*, *Choose a fix*, *Build dashboard*…). Documentation en français. | Proposée |
+| D2 | 2026-12-10 | Amine | Identifiant de dataset côté vues : **`int`** (`DatasetId`). Le GUID ne sert qu'au nom du fichier sur disque. | Proposée |
+| D3 | 2026-12-10 | Amine | Statuts de dataset : `Uploaded`, `Profiling`, `NeedsCleaning`, `Cleaning`, `Cleaned`, `Failed` (`DatasetStatuses`). Ajout de `Uploaded`, `Cleaning` et `Failed` aux trois statuts du CDC pour afficher la file d'attente, le rejeu en cours et les erreurs. | Proposée |
+| D4 | 2026-12-10 | Amine | Rôles Identity : `Admin`, `Analyste`, `Decideur` (sans accent dans la clé, « Décideur » à l'affichage). Inscription = `Analyste` par défaut ; l'Admin attribue les rôles. | Proposée |
+| D5 | 2026-12-10 | Amine | Rôles de mapping : ajout de **`Region`**, **`OrderId`** et **`Return`** aux cinq rôles du CDC. Sans eux, le filtre Région, le nombre de commandes distinctes et le taux de retour (exigés par le module 6) ne peuvent pas être calculés. Obligatoires : `Date` et `Amount`. Impact moteur : `/analyze` doit accepter ces rôles. | Proposée — à valider avec Yasser |
+| D6 | 2026-12-10 | Amine | Clés des stratégies de nettoyage utilisées par l'écran Cleaning (voir `front-end-contract.md`). Doivent être identiques au registre `engine/app/cleaning/registry.py`. | Proposée — à valider avec Yasser |
+| D7 | 2026-12-10 | Amine | Appels JS : jeton antiforgery dans l'en-tête `RequestVerificationToken` ; erreurs JSON au format `{ "error": "..." }`. | Proposée |
+| D8 | 2026-12-10 | Amine | `wwwroot/lib/jquery` est vide dans le dépôt : jQuery 3.7.1 est chargé depuis `code.jquery.com` (avec SRI) uniquement pour la validation client des formulaires Account. Chart.js 4.4.1 depuis jsDelivr, police Inter depuis Google Fonts. Les autres scripts sont en JavaScript natif. | Proposée |
+
+
+---
+
+# Journal des décisions
+
+Toute décision qui touche le contrat d'API, le modèle de données ou un fichier partagé est notée ici
+(règle de collaboration n° 2). Statut : **Proposée** (à valider par les trois membres) ou **Validée**.
+
+| # | Date | Auteur | Décision | Statut |
+|---|---|---|---|---|
+| D1 | 2026-12-10 | Amine | Langue de l'interface : **anglais** (libellés des maquettes : *Start cleaning*, *Choose a fix*, *Build dashboard*…). Documentation en français. | Proposée |
+| D2 | 2026-12-10 | Amine | Identifiant de dataset côté vues : **`int`** (`DatasetId`). Le GUID ne sert qu'au nom du fichier sur disque. | Proposée |
+| D3 | 2026-12-10 | Amine | Statuts de dataset : `Uploaded`, `Profiling`, `NeedsCleaning`, `Cleaning`, `Cleaned`, `Failed` (`DatasetStatuses`). Ajout de `Uploaded`, `Cleaning` et `Failed` aux trois statuts du CDC pour afficher la file d'attente, le rejeu en cours et les erreurs. | Proposée |
+| D4 | 2026-12-10 | Amine | Rôles Identity : `Admin`, `Analyste`, `Decideur` (sans accent dans la clé, « Décideur » à l'affichage). Inscription = `Analyste` par défaut ; l'Admin attribue les rôles. | Proposée |
+| D5 | 2026-12-10 | Amine | Rôles de mapping : ajout de **`Region`**, **`OrderId`** et **`Return`** aux cinq rôles du CDC. Sans eux, le filtre Région, le nombre de commandes distinctes et le taux de retour (exigés par le module 6) ne peuvent pas être calculés. Obligatoires : `Date` et `Amount`. Impact moteur : `/analyze` doit accepter ces rôles. | Proposée — à valider avec Yasser |
+| D6 | 2026-12-10 | Amine | Clés des stratégies de nettoyage utilisées par l'écran Cleaning (voir `front-end-contract.md`). Doivent être identiques au registre `engine/app/cleaning/registry.py`. | Proposée — à valider avec Yasser |
+| D7 | 2026-12-10 | Amine | Appels JS : jeton antiforgery dans l'en-tête `RequestVerificationToken` ; erreurs JSON au format `{ "error": "..." }`. | Proposée |
+| D8 | 2026-12-10 | Amine | `wwwroot/lib/jquery` est vide dans le dépôt : jQuery 3.7.1 est chargé depuis `code.jquery.com` (avec SRI) uniquement pour la validation client des formulaires Account. Chart.js 4.4.1 depuis jsDelivr, police Inter depuis Google Fonts. Les autres scripts sont en JavaScript natif. | Proposée |
+| D9 | 2026-12-10 | Amine / Oualid | Culture d'affichage : `UseRequestLocalization` avec `en-US` pour tout le monde (fait dans `Program.cs`). | Appliquée |
+| D10 | 2026-12-10 | Oualid | Base de données : **SQL Server** (répartition des tâches ; LocalDB en développement, `mssql/server:2022` dans Docker). Le CDC v1.0 indiquait PostgreSQL : passer à Npgsql ne demanderait que de changer `UseSqlServer` et de régénérer la migration. | Proposée |
+| D11 | 2026-12-10 | Oualid | Framework : **net10.0** (LTS, seul SDK installé) pour le web et les tests. | Proposée |
+| D12 | 2026-12-10 | Oualid | Contrat du moteur rédigé à partir des DTO : `docs/api-contract/openapi.yaml` (camelCase, `fileRef` relatif à `storage/`, en-tête `X-API-Key`, erreurs `{ "error": "..." }`, `/clean/preview` = étapes actives + nouvelle étape). | Proposée — à valider avec Yasser |
+| D13 | 2026-12-10 | Oualid | Visibilité : l'Analyste voit ses datasets ; l'Admin et le **Décideur** voient tous les datasets, le Décideur en lecture seule (sans cela il n'aurait rien à consulter). Un dataset d'un autre utilisateur répond **404** (ne révèle pas son existence). | Proposée |
+| D14 | 2026-12-10 | Oualid | Moteur de développement C# (`Engine:Mode = Fake`, actif en Development) qui implémente le même contrat que FastAPI pour travailler et tester sans Python. Ce n'est pas l'implémentation de référence : algorithmes, formule du score et performances relèvent du moteur Python. | Proposée |
+| D15 | 2026-12-10 | Oualid | Tâches longues : file en mémoire (`Channel`) + `BackgroundService`, 2 jobs en parallèle ; le statut est en base, donc les jobs interrompus par un redémarrage sont relancés au démarrage. Pas de Hangfire pour rester simple. | Proposée |
+| D16 | 2026-12-10 | Oualid | Mots de passe : 8 caractères min., majuscule, minuscule, chiffre ; verrouillage 10 min après 5 échecs. Comptes de démonstration créés uniquement en Development (`Demo1234`). | Proposée |

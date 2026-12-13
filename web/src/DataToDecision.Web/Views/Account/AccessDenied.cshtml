@@ -1,0 +1,12 @@
+@{
+    ViewData["Title"] = "Access denied";
+}
+
+<div class="d2d-card">
+    <div class="empty-state">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
+        <h3>Access denied</h3>
+        <p>Your role does not allow this action. The <strong>Décideur</strong> role is read-only; ask an administrator if you need to modify data.</p>
+        <a class="btn btn-primary mt-2" asp-controller="Datasets" asp-action="Index">Back to My Datasets</a>
+    </div>
+</div>

@@ -1,0 +1,51 @@
+@startuml sequence-import-profiling
+title Séquence — Import d'un fichier et profiling asynchrone
+autonumber
+
+actor Analyste as U
+participant "Navigateur\n(upload.js, site.js)" as B
+participant "DatasetsController" as DC
+participant "FileStorageService" as FS
+database "Base de données" as DB
+participant "ProfilingJob\n(tâche de fond)" as J
+participant "PythonEngineClient" as PC
+participant "Moteur FastAPI\nPOST /profile" as E
+
+U -> B : glisse-dépose ventes.csv
+B -> B : vérifie extension (.csv/.xlsx)\net taille (≤ 50 Mo)
+alt fichier invalide
+  B --> U : message d'erreur sous la zone (aucun envoi)
+else fichier valide
+  B -> DC : POST /Datasets/Upload (multipart, jeton antiforgery)
+  note right of B : barre de progression\n(xhr.upload.onprogress)
+  DC -> DC : valide extension, MIME, taille
+  DC -> FS : SaveRaw(stream)
+  FS --> DC : storage/raw/<guid>.csv (lecture seule)
+  DC -> DB : INSERT Dataset (Status = Profiling)
+  DC -> J : met en file le profiling (datasetId)
+  DC --> B : 200 { id, redirectUrl }
+  B -> U : affiche /Profiling/Report/{id} (spinner)
+
+  par polling toutes les 3 s
+    B -> DC : GET /Datasets/Status/{id}
+    DC --> B : { status: "Profiling", progress }
+  else traitement en arrière-plan
+    J -> PC : ProfileAsync(référence du fichier)
+    PC -> E : POST /profile { fileRef }
+    E -> E : types, manquants, doublons,\noutliers (IQR), formats, score /100
+    E --> PC : ProfileResponse (JSON)
+    PC --> J : DTO
+    J -> DB : INSERT ProfileSummary, ColumnProfile[]\nUPDATE Dataset (Status = NeedsCleaning, QualityScore)
+  end
+
+  B -> DC : GET /Datasets/Status/{id}
+  DC --> B : { status: "NeedsCleaning" }
+  B -> B : recharge la page
+  B --> U : rapport de qualité (5 cartes + tableau des colonnes)
+end
+
+alt erreur du moteur ou délai dépassé
+  J -> DB : UPDATE Dataset (Status = Failed, message)
+  B --> U : « The analysis failed » + message lisible
+end
+@enduml

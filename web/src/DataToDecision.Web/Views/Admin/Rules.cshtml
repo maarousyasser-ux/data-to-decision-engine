@@ -1,0 +1,61 @@
+@model AdminRulesViewModel
+@{
+    ViewData["Title"] = "Rules & thresholds";
+}
+
+<div class="page-header">
+    <div>
+        <h1>Insight rules &amp; thresholds</h1>
+        <p class="subtitle">Enable or disable each business rule and adjust the threshold that triggers it. Changes apply to the next insight generation.</p>
+    </div>
+</div>
+
+<form asp-controller="Admin" asp-action="Rules" method="post">
+    <section class="d2d-card">
+        <div class="table-responsive">
+            <table class="table d2d-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Enabled</th>
+                        <th scope="col">Rule</th>
+                        <th scope="col">Priority</th>
+                        <th scope="col" style="min-width: 170px">Threshold</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < Model.Rules.Count; i++)
+                    {
+                        var r = Model.Rules[i];
+                        <tr>
+                            <td>
+                                <input type="hidden" name="Rules[@i].Id" value="@r.Id" />
+                                <input type="hidden" name="Rules[@i].RuleKey" value="@r.RuleKey" />
+                                <div class="form-check form-switch m-0">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="rule-@i" name="Rules[@i].IsEnabled" value="true" checked="@r.IsEnabled" />
+                                    <input type="hidden" name="Rules[@i].IsEnabled" value="false" />
+                                    <label class="visually-hidden" for="rule-@i">Enable @r.Label</label>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="fw-semibold">@r.Label</div>
+                                @if (!string.IsNullOrEmpty(r.Description)) { <div class="small text-muted">@r.Description</div> }
+                                <code class="small">@r.RuleKey</code>
+                            </td>
+                            <td><partial name="_StatusBadge" model="r.Severity" /></td>
+                            <td>
+                                <div class="input-group input-group-sm">
+                                    <input type="number" step="any" min="0" class="form-control" name="Rules[@i].Threshold"
+                                           value="@r.Threshold.ToString(System.Globalization.CultureInfo.InvariantCulture)" required aria-label="Threshold of @r.Label" />
+                                    @if (!string.IsNullOrEmpty(r.Unit)) { <span class="input-group-text">@r.Unit</span> }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="d2d-card-body border-top d-flex justify-content-end">
+            <button type="submit" class="btn btn-primary" data-busy-text="Saving…">Save rules</button>
+        </div>
+    </section>
+</form>

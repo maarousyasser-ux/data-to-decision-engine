@@ -1,0 +1,20 @@
+@* Badge for a dataset status (Profiling, NeedsCleaning, Cleaned...) or an insight severity (High, Medium, Info). *@
+@model string
+@{
+    var (css, label) = Model switch
+    {
+        "High" => ("badge-high", "High"),
+        "Medium" => ("badge-medium", "Medium"),
+        "Info" => ("badge-info", "Info"),
+        "Open" => ("badge-primary", "Open"),
+        "Done" => ("badge-good", "Done"),
+        "Uploaded" => ("badge-neutral badge-busy", "Queued"),
+        "Profiling" => ("badge-primary badge-busy", "Profiling…"),
+        "NeedsCleaning" => ("badge-medium", "Needs cleaning"),
+        "Cleaning" => ("badge-primary badge-busy", "Cleaning…"),
+        "Cleaned" => ("badge-good", "Cleaned"),
+        "Failed" => ("badge-high", "Failed"),
+        _ => ("badge-neutral", Model),
+    };
+}
+<span class="d2d-badge @css" data-status="@Model"><span class="dot" aria-hidden="true"></span>@label</span>
