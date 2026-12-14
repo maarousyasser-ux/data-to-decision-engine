@@ -95,10 +95,11 @@ public class CleaningAndMappingTests : IDisposable
     }
 
     [Fact]
-    public void Mapping_requires_date_and_amount_once()
+    public void Mapping_requires_a_date_and_a_revenue_each_role_once()
     {
         MappingColumnSaveModel Col(string name, string role) => new() { ColumnName = name, Role = role };
 
+        Assert.Null(MappingController.Validate(new[] { Col("d", "Date"), Col("q", "Quantity"), Col("p", "UnitPrice") }));
         Assert.Contains("Date", MappingController.Validate(new[] { Col("a", "Amount"), Col("b", "Ignore") }));
         Assert.Contains("several columns", MappingController.Validate(new[] { Col("d", "Date"), Col("a", "Amount"), Col("p", "Amount") }));
         Assert.Equal("Unknown role.", MappingController.Validate(new[] { Col("d", "Weather") }));
@@ -120,7 +121,7 @@ public class CleaningAndMappingTests : IDisposable
         var roles = MappingController.SuggestRoles(columns);
 
         Assert.Equal("Date", roles["Order_Date"]);
-        Assert.Equal("Amount", roles["Unit_Price"]);
+        Assert.Equal("UnitPrice", roles["Unit_Price"]);
         Assert.Equal("Quantity", roles["Quantity"]);
         Assert.Equal("Category", roles["Product_Category"]);
         Assert.Equal("Region", roles["Region"]);

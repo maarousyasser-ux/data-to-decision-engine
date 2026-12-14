@@ -9,11 +9,19 @@ public static class MappingRoles
     public const string Category = "Category";
     public const string Region = "Region";
     public const string OrderId = "OrderId";
-    public const string Return = "Return";
+    public const string UnitPrice = "UnitPrice";
+    public const string Return = "ReturnStatus";
     public const string Ignore = "Ignore";
 
-    public static readonly string[] All = { Date, Amount, Quantity, Category, Region, OrderId, Return, Ignore };
+    public static readonly string[] All = { Date, Amount, Quantity, UnitPrice, Category, Region, OrderId, Return, Ignore };
     public static readonly string[] Required = { Date, Amount };
+
+    /// <summary>A date, and a revenue: Amount, or Quantity × UnitPrice (RF-26).</summary>
+    public static bool HasRequired(IEnumerable<string> roles)
+    {
+        var set = roles.ToHashSet();
+        return set.Contains(Date) && (set.Contains(Amount) || set.Contains(Quantity) && set.Contains(UnitPrice));
+    }
 }
 
 public class MappingViewModel
@@ -29,6 +37,7 @@ public class MappingViewModel
 
     /// <summary>Server-side validation message (e.g. "Date and Amount are required").</summary>
     public string? ErrorMessage { get; set; }
+    public bool OneRowPerOrder { get; set; }
 }
 
 public class MappingColumnRowViewModel
@@ -45,6 +54,7 @@ public class MappingSaveModel
 {
     public int DatasetId { get; set; }
     public List<MappingColumnSaveModel> Columns { get; set; } = new();
+    public bool OneRowPerOrder { get; set; }
 }
 
 public class MappingColumnSaveModel

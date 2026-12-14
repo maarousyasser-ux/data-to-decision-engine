@@ -73,6 +73,7 @@ public class CleaningStepRowViewModel
     public string? Parameters { get; set; }
     public int AffectedRows { get; set; }
     public DateTime CreatedAt { get; set; }
+    public string? Author { get; set; }
     public bool IsActive { get; set; } = true;
 }
 

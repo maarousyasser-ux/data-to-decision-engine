@@ -11,6 +11,22 @@
         return;
     }
 
+    // Export report: send each chart as a PNG so it appears in the PDF (RF-45).
+    var exportForm = document.getElementById("export-form");
+    if (exportForm) {
+        exportForm.addEventListener("submit", function () {
+            exportForm.querySelectorAll('input[name="charts"]').forEach(function (i) { i.remove(); });
+            ["revenue-chart", "category-chart"].forEach(function (id) {
+                var canvas = document.getElementById(id);
+                var input = document.createElement("input");
+                input.type = "hidden";
+                input.name = "charts";
+                input.value = canvas ? canvas.toDataURL("image/png") : "";
+                exportForm.appendChild(input);
+            });
+        });
+    }
+
     var data = JSON.parse(dataEl.textContent);
     var INDIGO = "#4f46e5";
     var PREVIOUS = "#6b7280";   // neutral reference series, always dashed
@@ -18,8 +34,8 @@
     var TEXT = "#6b7280";
     var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    var money = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
-    var compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+    var money = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
+    var compact = new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 1 });
     function fmt(v) { return money.format(v) + " " + data.currency; }
 
     Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;

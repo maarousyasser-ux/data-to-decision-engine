@@ -220,3 +220,22 @@ Annuler toutes les étapes et appliquer à nouveau redonne un fichier identique 
 
 **Le score n'atteint pas 100, est-ce grave ?** Non. Un score ≥ 80 indique des données exploitables ;
 certaines valeurs aberrantes peuvent être réelles (ventes exceptionnelles) et méritent d'être conservées.
+
+## Nouveautés V3
+
+**Compte.** À l'inscription, saisir prénom, nom, e-mail et un mot de passe d'au moins 12 caractères, puis ouvrir le
+lien de vérification reçu. « Forgot password? » envoie un lien de réinitialisation valable 2 heures.
+La page *Profile & security* permet de modifier le nom, l'adresse et le mot de passe.
+
+**Import.** Après le dépôt d'un fichier, l'écran *Check the import* montre les 20 premières lignes. Corriger
+l'encodage, le séparateur, la feuille Excel ou la ligne d'en-tête, puis cliquer sur *Validate import*.
+*Load a sample dataset* crée un jeu de ventes fictif.
+
+**Partage.** Dans la page d'un dataset (clic sur son nom), choisir un Décideur, avec ou sans droit d'export.
+
+**Résultats obsolètes.** Après un Undo ou un changement de nettoyage, un bandeau apparaît : cliquer sur
+*Recalculate*. Les anciens rapports restent téléchargeables avec la mention *old version*.
+
+**Rapport.** Exporter depuis le Dashboard pour inclure les graphiques ; depuis la page Reports, le PDF contient des tableaux.
+
+**Administrateur.** *Users* (recherche et filtres), *Rules & thresholds*, *Processing jobs*, *Audit log*.

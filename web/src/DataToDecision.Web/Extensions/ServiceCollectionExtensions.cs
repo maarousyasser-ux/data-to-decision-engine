@@ -1,3 +1,10 @@
+using System.Threading.RateLimiting;
+using DataToDecision.Web.Infrastructure;
+using DataToDecision.Web.Services.Audit;
+using DataToDecision.Web.Services.Email;
+using DataToDecision.Web.Services.Import;
+using DataToDecision.Web.Services.Jobs;
+using Microsoft.AspNetCore.RateLimiting;
 using DataToDecision.Web.BackgroundJobs;
 using DataToDecision.Web.Data;
 using DataToDecision.Web.Models.Entities;
@@ -21,6 +28,7 @@ public static class ServiceCollectionExtensions
 {
     public const string CanEditPolicy = "CanEdit";
     public const string AdminPolicy = "AdminOnly";
+    public const string AuthRateLimit = "auth";
 
     public static IServiceCollection AddDataToDecision(this IServiceCollection services, IConfiguration configuration)
     {
@@ -34,22 +42,42 @@ public static class ServiceCollectionExtensions
             .ValidateOnStart();
 
         services.AddDbContext<AppDbContext>(options =>
-            options.UseSqlServer(configuration.GetConnectionString("Default"),
-                sql => sql.EnableRetryOnFailure(5)));
+            options.UseNpgsql(configuration.GetConnectionString("Default")));
 
-        services.AddIdentity<AppUser, IdentityRole>(options =>
+        services.AddIdentity<ApplicationUser, IdentityRole>(options =>
             {
-                options.Password.RequiredLength = 8;
+                options.Password.RequiredLength = 12;
+                options.Password.RequiredUniqueChars = 5;
                 options.Password.RequireNonAlphanumeric = false;
-                options.Password.RequireUppercase = true;
-                options.Password.RequireLowercase = true;
-                options.Password.RequireDigit = true;
+                options.Password.RequireUppercase = false;
+                options.Password.RequireLowercase = false;
+                options.Password.RequireDigit = false;
                 options.User.RequireUniqueEmail = true;
+                options.SignIn.RequireConfirmedEmail = true;
                 options.Lockout.MaxFailedAccessAttempts = 5;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
             })
             .AddEntityFrameworkStores<AppDbContext>()
+            .AddSignInManager<ActiveSignInManager>()
+            .AddPasswordValidator<CommonPasswordValidator>()
             .AddDefaultTokenProviders();
+
+        // Confirmation and reset links are short-lived (RF-05A, RF-06A).
+        services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = TimeSpan.FromHours(2));
+
+        // Attempt throttling per address on the anonymous account forms (RF-09A).
+        services.AddRateLimiter(limiter =>
+        {
+            limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            limiter.AddPolicy(AuthRateLimit, context => HttpMethods.IsPost(context.Request.Method)
+                ? RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = configuration.GetValue("Security:AuthPostsPerMinute", 20),
+                        Window = TimeSpan.FromMinutes(1),
+                    })
+                : RateLimitPartition.GetNoLimiter("get"));
+        });
 
         // A role change or a disabled account takes effect within a minute (security stamp check).
         services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
@@ -101,6 +129,14 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<IBackgroundJobQueue, BackgroundJobQueue>();
         services.AddSingleton<JobProgressTracker>();
+        services.AddScoped<IProcessingJobService, ProcessingJobService>();
+        services.AddScoped<IAuditService, AuditService>();
+        services.AddScoped<IImportService, ImportService>();
+        services.AddSingleton<IAppEmailSender, EmailSender>();
+        services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
+        services.AddHttpContextAccessor();
+        services.AddScoped<AnalysisJob>();
+        services.AddTransient<CorrelationHandler>();
         services.AddScoped<ProfilingJob>();
         services.AddScoped<CleaningJob>();
         services.AddHostedService<BackgroundJobRunner>();
@@ -121,7 +157,8 @@ public static class ServiceCollectionExtensions
                 {
                     http.DefaultRequestHeaders.Add("X-API-Key", o.ApiKey);
                 }
-            });
+            })
+            .AddHttpMessageHandler<CorrelationHandler>();
         }
 
         return services;

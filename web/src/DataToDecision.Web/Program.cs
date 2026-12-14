@@ -32,15 +32,21 @@ app.UseRequestLocalization(new RequestLocalizationOptions
     SupportedUICultures = new[] { culture },
 });
 
+app.UseStaticFiles();
 app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapStaticAssets();
+// /Profiling/{datasetId}, /Cleaning/{datasetId}, ... (CDC 7.6)
+foreach (var (controller, action) in new[] { ("Profiling", "Report"), ("Cleaning", "Workspace"), ("Mapping", "Index"), ("Dashboard", "Index"), ("Insights", "Index") })
+{
+    app.MapControllerRoute(controller.ToLowerInvariant(), controller + "/{id:int}", new { controller, action });
+}
+
 app.MapControllerRoute(
         name: "default",
-        pattern: "{controller=Home}/{action=Index}/{id?}")
-    .WithStaticAssets();
+        pattern: "{controller=Home}/{action=Index}/{id?}");
 
 if (app.Configuration.GetValue("Seed:Enabled", true))
 {

@@ -6,6 +6,9 @@ public class AnalyzeRequest
     public string FileRef { get; set; } = string.Empty;
     public Dictionary<string, string> Mapping { get; set; } = new();
     public AnalyzeFilters? Filters { get; set; }
+    public bool OneRowPerOrder { get; set; }
+    /// <summary>"previousMonth" (default) or "previousYear" (RF-34A).</summary>
+    public string? Comparison { get; set; }
 }
 
 public class AnalyzeFilters
@@ -42,8 +45,8 @@ public class AnalyzeResponse
 public class KpiDto
 {
     public decimal Revenue { get; set; }
-    public int Orders { get; set; }
-    public decimal AvgBasket { get; set; }
+    public int? Orders { get; set; }
+    public decimal? AvgBasket { get; set; }
 
     /// <summary>Percent (6.8 = 6.8 %). Null when no Return column is mapped.</summary>
     public decimal? ReturnRate { get; set; }

@@ -7,44 +7,54 @@
 <h1 class="mb-1">Create your account</h1>
 <p class="text-muted mb-4">New accounts get the <strong>Analyste</strong> role. An administrator can change it later.</p>
 
-<form asp-controller="Account" asp-action="Register" asp-route-returnUrl="@Model.ReturnUrl" method="post" novalidate>
+<form asp-action="Register" asp-route-returnUrl="@Model.ReturnUrl" method="post" novalidate>
     <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
     <input type="hidden" asp-for="ReturnUrl" />
-
+    <div class="row g-2">
+        <div class="col-sm-6">
     <div class="mb-3">
-        <label asp-for="FullName" class="form-label"></label>
-        <input asp-for="FullName" class="form-control" autocomplete="name" autofocus />
-        <span asp-validation-for="FullName" class="field-validation-error"></span>
+        <label asp-for="FirstName" class="form-label"></label>
+        <input asp-for="FirstName" class="form-control" autocomplete="given-name" autofocus />
+        <span asp-validation-for="FirstName" class="field-validation-error"></span>
     </div>
-
+        </div>
+        <div class="col-sm-6">
+    <div class="mb-3">
+        <label asp-for="LastName" class="form-label"></label>
+        <input asp-for="LastName" class="form-control" autocomplete="family-name" />
+        <span asp-validation-for="LastName" class="field-validation-error"></span>
+    </div>
+        </div>
+    </div>
     <div class="mb-3">
         <label asp-for="Email" class="form-label"></label>
-        <input asp-for="Email" class="form-control" autocomplete="email" placeholder="name@company.com" />
+        <input asp-for="Email" class="form-control" autocomplete="email" />
         <span asp-validation-for="Email" class="field-validation-error"></span>
     </div>
-
     <div class="mb-3">
         <label asp-for="Password" class="form-label"></label>
         <div class="input-group">
-            <input asp-for="Password" class="form-control" autocomplete="new-password" aria-describedby="pwd-help" />
+            <input asp-for="Password" class="form-control" autocomplete="new-password" data-strength="#strength" aria-describedby="pwd-help" />
             <button class="btn btn-outline-secondary" type="button" data-toggle-password="#Password" aria-label="Show password">Show</button>
         </div>
-        <div id="pwd-help" class="form-text">At least 8 characters, with an uppercase letter, a lowercase letter and a digit.</div>
+        <div id="pwd-help" class="form-text">At least 12 characters. A short sentence works well.</div>
+        <div id="strength" class="form-text fw-semibold" aria-live="polite"></div>
         <span asp-validation-for="Password" class="field-validation-error"></span>
     </div>
-
-    <div class="mb-4">
+    <div class="mb-3">
         <label asp-for="ConfirmPassword" class="form-label"></label>
         <input asp-for="ConfirmPassword" class="form-control" autocomplete="new-password" />
         <span asp-validation-for="ConfirmPassword" class="field-validation-error"></span>
     </div>
-
+    <div class="form-check mb-4">
+        <input class="form-check-input" type="checkbox" id="AcceptTerms" name="AcceptTerms" value="true" checked="@Model.AcceptTerms" />
+        <label class="form-check-label" for="AcceptTerms">I accept the terms of use and the <a asp-controller="Home" asp-action="Privacy" target="_blank">privacy notice</a>.</label>
+        <div><span asp-validation-for="AcceptTerms" class="field-validation-error"></span></div>
+    </div>
     <button type="submit" class="btn btn-primary w-100 py-2">Create account</button>
 </form>
 
-<p class="text-center text-muted mt-4 mb-0">
-    Already registered? <a asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl">Sign in</a>
-</p>
+<p class="text-center text-muted mt-4 mb-0">Already registered? <a asp-action="Login">Sign in</a></p>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />

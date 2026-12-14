@@ -12,6 +12,14 @@
         <h1>My Datasets</h1>
         <p class="subtitle">Upload a CSV or Excel file. The original file is stored read-only; every treatment works on a copy.</p>
     </div>
+    @if (Model.CanUpload)
+    {
+        <div class="page-actions">
+            <form asp-controller="Datasets" asp-action="Sample" method="post">
+                <button type="submit" class="btn btn-outline-primary" data-busy-text="Loading…">Load a sample dataset</button>
+            </form>
+        </div>
+    }
 </div>
 
 @if (Model.CanUpload)
@@ -75,7 +83,7 @@
                         <th scope="col" class="num">Columns</th>
                         <th scope="col">Quality score</th>
                         <th scope="col">Status</th>
-                        <th scope="col">Uploaded</th>
+                        <th scope="col">Uploaded / last activity</th>
                         <th scope="col" class="text-end">Actions</th>
                     </tr>
                 </thead>
@@ -85,9 +93,13 @@
                         var busy = DatasetStatuses.IsBusy(d.Status);
                         @* Razor drops the attribute when the value is null: only busy rows are polled. *@
                         <tr data-poll-status-url="@(busy ? Url.Action("Status", "Datasets", new { id = d.Id }) : null)">
-                            <td class="fw-semibold" style="min-width: 160px; word-break: break-word">@d.Name</td>
+                            <td style="min-width: 180px; word-break: break-word">
+                                <a class="fw-semibold" asp-action="Details" asp-route-id="@d.Id">@d.Name</a>
+                                @if (d.IsSample) { <span class="d2d-badge badge-neutral ms-1">Sample</span> }
+                                <div class="small text-muted">@d.FileType · @Fmt.Size(d.FileSize)</div>
+                            </td>
                             @if (Model.ShowOwner) { <td class="text-muted small">@d.OwnerEmail</td> }
-                            <td class="num">@(d.RowCount?.ToString("N0") ?? "—")</td>
+                            <td class="num">@Fmt.Int(d.RowCount)</td>
                             <td class="num">@(d.ColumnCount?.ToString() ?? "—")</td>
                             <td>
                                 @if (d.QualityScore is int score)
@@ -109,7 +121,7 @@
                                     <div class="small text-danger mt-1">@d.ErrorMessage</div>
                                 }
                             </td>
-                            <td class="text-muted small text-nowrap">@d.UploadedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                            <td class="text-muted small text-nowrap">@Fmt.DateTime(d.UploadedAt)<div>@Fmt.DateTime(d.LastActivityAt)</div></td>
                             <td class="text-end"><div class="d-inline-flex flex-nowrap gap-1">
                                 @switch (d.Status)
                                 {
@@ -117,6 +129,9 @@
                                     case DatasetStatuses.Profiling:
                                     case DatasetStatuses.Cleaning:
                                         <a class="btn btn-sm btn-outline-secondary" asp-controller="Profiling" asp-action="Report" asp-route-id="@d.Id">View progress</a>
+                                        break;
+                                    case DatasetStatuses.AwaitingImport:
+                                        <a class="btn btn-sm btn-primary" asp-action="Preview" asp-route-id="@d.Id">Validate import</a>
                                         break;
                                     case DatasetStatuses.NeedsCleaning:
                                         <a class="btn btn-sm btn-primary" asp-controller="Profiling" asp-action="Report" asp-route-id="@d.Id">View profile</a>

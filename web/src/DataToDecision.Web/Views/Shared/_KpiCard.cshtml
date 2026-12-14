@@ -6,12 +6,12 @@
     {
         var isUp = delta > 0;
         deltaClass = delta == 0 ? "flat" : (isUp == Model.HigherIsBetter ? "good" : "bad");
-        deltaText = (delta > 0 ? "▲ +" : delta < 0 ? "▼ " : "") + delta.ToString("0.#") + " %";
+        deltaText = (delta > 0 ? "▲ +" : delta < 0 ? "▼ " : "") + delta.ToString("0.#", Fmt.Fr) + " %";
     }
     var tone = Model.IsAvailable ? Model.Tone : "neutral";
 }
 <div class="kpi-card tone-@tone @(Model.IsAvailable ? "" : "unavailable")">
-    <div class="kpi-label">@Model.Label</div>
+    <div class="kpi-label">@Model.Label@if (!string.IsNullOrEmpty(Model.Hint)) { <span class="ms-1 text-muted" title="Formula: @Model.Hint" tabindex="0" aria-label="Formula: @Model.Hint">ⓘ</span> }</div>
     <div>
         <span class="kpi-value">@(Model.IsAvailable ? Model.Value : "N/A")</span>
         @if (deltaText is not null)

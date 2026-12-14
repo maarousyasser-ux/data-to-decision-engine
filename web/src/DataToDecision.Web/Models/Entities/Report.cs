@@ -11,9 +11,11 @@ public class Report
 
     /// <summary>Storage reference, e.g. "reports/….pdf".</summary>
     public string FilePath { get; set; } = string.Empty;
+    public int CleaningVersion { get; set; }
+    public int MappingVersion { get; set; }
     public long FileSizeBytes { get; set; }
 
     public string? GeneratedByUserId { get; set; }
-    public AppUser? GeneratedBy { get; set; }
+    public ApplicationUser? GeneratedBy { get; set; }
     public DateTime GeneratedAt { get; set; } = DateTime.UtcNow;
 }

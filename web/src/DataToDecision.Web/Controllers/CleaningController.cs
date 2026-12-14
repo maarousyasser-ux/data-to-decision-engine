@@ -1,3 +1,4 @@
+using DataToDecision.Web.Services.Jobs;
 using DataToDecision.Web.BackgroundJobs;
 using DataToDecision.Web.Data;
 using DataToDecision.Web.Extensions;
@@ -18,10 +19,10 @@ public class CleaningController : Controller
     private readonly AppDbContext _db;
     private readonly IDatasetService _datasets;
     private readonly IPythonEngineClient _engine;
-    private readonly IBackgroundJobQueue _jobs;
+    private readonly IProcessingJobService _jobs;
     private readonly ILogger<CleaningController> _logger;
 
-    public CleaningController(AppDbContext db, IDatasetService datasets, IPythonEngineClient engine, IBackgroundJobQueue jobs, ILogger<CleaningController> logger)
+    public CleaningController(AppDbContext db, IDatasetService datasets, IPythonEngineClient engine, IProcessingJobService jobs, ILogger<CleaningController> logger)
     {
         _db = db;
         _datasets = datasets;
@@ -35,7 +36,7 @@ public class CleaningController : Controller
     {
         var dataset = await _datasets.GetAsync(id, User, DatasetAccess.Edit, ct);
         if (dataset is null) return NotFound();
-        if (dataset.Status is DatasetStatuses.Uploaded or DatasetStatuses.Profiling or DatasetStatuses.Failed)
+        if (dataset.Status is DatasetStatuses.AwaitingImport or DatasetStatuses.Uploaded or DatasetStatuses.Profiling or DatasetStatuses.Failed)
         {
             return RedirectToAction("Report", "Profiling", new { id });
         }
@@ -78,6 +79,7 @@ public class CleaningController : Controller
                 Parameters = StepParameters.Describe(s.Parameters),
                 AffectedRows = s.AffectedRows,
                 CreatedAt = s.CreatedAt,
+                Author = s.CreatedBy,
                 IsActive = s.IsActive,
             }).ToList(),
         });
@@ -98,7 +100,7 @@ public class CleaningController : Controller
         {
             var preview = await _engine.PreviewCleanAsync(new CleanPreviewRequest
             {
-                FileRef = dataset.RawFilePath,
+                FileRef = dataset.SourceFilePath,
                 Steps = CleaningJob.ToDto(active),
                 Step = new CleanStepDto
                 {
@@ -130,7 +132,7 @@ public class CleaningController : Controller
     {
         var dataset = await _datasets.GetAsync(input.DatasetId, User, DatasetAccess.Edit, ct);
         if (dataset is null) return NotFound();
-        if (DatasetStatuses.IsBusy(dataset.Status))
+        if (DatasetStatuses.IsBusy(dataset.Status) || dataset.Status == DatasetStatuses.AwaitingImport)
         {
             TempData["Error"] = "The steps are being applied. Wait until it is finished.";
             return RedirectToAction(nameof(Workspace), new { id = dataset.Id });
@@ -145,6 +147,7 @@ public class CleaningController : Controller
 
         var lastOrder = await _db.CleaningSteps.Where(s => s.DatasetId == dataset.Id).MaxAsync(s => (int?)s.Order, ct) ?? 0;
         step!.DatasetId = dataset.Id;
+        step.CreatedBy = User.Identity?.Name;
         step.Order = lastOrder + 1;
         _db.CleaningSteps.Add(step);
         await _db.SaveChangesAsync(ct);
@@ -159,7 +162,7 @@ public class CleaningController : Controller
     {
         var dataset = await _datasets.GetAsync(datasetId, User, DatasetAccess.Edit, ct);
         if (dataset is null) return NotFound();
-        if (DatasetStatuses.IsBusy(dataset.Status))
+        if (DatasetStatuses.IsBusy(dataset.Status) || dataset.Status == DatasetStatuses.AwaitingImport)
         {
             TempData["Error"] = "The steps are being applied. Wait until it is finished.";
             return RedirectToAction(nameof(Workspace), new { id = datasetId });
@@ -167,10 +170,23 @@ public class CleaningController : Controller
 
         var step = await _db.CleaningSteps.FirstOrDefaultAsync(s => s.Id == stepId && s.DatasetId == datasetId, ct);
         if (step is null) return NotFound();
-        step.IsActive = false;
-        await _db.SaveChangesAsync(ct);
+        if (await _jobs.HasActiveJobAsync(datasetId, ct))
+        {
+            TempData["Error"] = ProcessingJobService.BusyMessage;
+            return RedirectToAction(nameof(Workspace), new { id = datasetId });
+        }
 
-        TempData["Success"] = $"Step {step.Order} undone. Apply all steps again to update the cleaned file.";
+        step.IsActive = false;
+
+        // Once a cleaned file exists, Undo replays the remaining steps from the raw file (CDC 7.2).
+        var replay = dataset.CleanedFilePath is not null;
+        if (replay) dataset.Status = DatasetStatuses.Cleaning;
+        await _db.SaveChangesAsync(ct);
+        if (replay) await _jobs.TryStartAsync(datasetId, JobKind.Cleaning, ct);
+
+        TempData["Success"] = replay
+            ? $"Step {step.Order} undone. The remaining steps are being replayed on the original file."
+            : $"Step {step.Order} undone.";
         return RedirectToAction(nameof(Workspace), new { id = datasetId });
     }
 
@@ -179,7 +195,7 @@ public class CleaningController : Controller
     {
         var dataset = await _datasets.GetAsync(id, User, DatasetAccess.Edit, ct);
         if (dataset is null) return NotFound();
-        if (DatasetStatuses.IsBusy(dataset.Status))
+        if (DatasetStatuses.IsBusy(dataset.Status) || dataset.Status == DatasetStatuses.AwaitingImport)
         {
             return RedirectToAction(nameof(Workspace), new { id });
         }
@@ -189,10 +205,16 @@ public class CleaningController : Controller
             return RedirectToAction(nameof(Workspace), new { id });
         }
 
+        if (await _jobs.HasActiveJobAsync(id, ct))
+        {
+            TempData["Error"] = ProcessingJobService.BusyMessage;
+            return RedirectToAction(nameof(Workspace), new { id });
+        }
+
         dataset.Status = DatasetStatuses.Cleaning;
         dataset.ErrorMessage = null;
         await _db.SaveChangesAsync(ct);
-        await _jobs.EnqueueAsync(new JobRequest(JobKind.Cleaning, id), ct);
+        await _jobs.TryStartAsync(id, JobKind.Cleaning, ct);
         return RedirectToAction(nameof(Workspace), new { id });
     }
 

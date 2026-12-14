@@ -1,33 +1,40 @@
-# DataToDecision — web (ASP.NET Core) + engine (FastAPI) + SQL Server + shared storage.
+# DataToDecision — web (ASP.NET Core) + engine (FastAPI) + PostgreSQL + shared storage.
 # Usage:  cp .env.example .env  (fill the secrets)  then  docker compose up --build
 # Without the Python engine:  ENGINE_MODE=Fake docker compose up --build web db
 
 services:
   db:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: postgres:16-alpine
     environment:
-      ACCEPT_EULA: "Y"
-      MSSQL_SA_PASSWORD: ${SQL_SA_PASSWORD:?Set SQL_SA_PASSWORD in .env}
+      POSTGRES_DB: datatodecision
+      POSTGRES_USER: d2d
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
-      - sqldata:/var/opt/mssql
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-      start_period: 20s
+      test: ["CMD-SHELL", "pg_isready -U d2d -d datatodecision"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # Reachable from this machine only, for `dotnet run` during development.
+    ports:
+      - "127.0.0.1:5432:5432"
     restart: unless-stopped
 
   engine:
-    build: ./engine
-    environment:
-      STORAGE_ROOT: /storage
-      ENGINE_API_KEY: ${ENGINE_API_KEY:?Set ENGINE_API_KEY in .env}
+    # engine/Dockerfile is not written yet: run the source with a plain Python image until it is.
+    image: python:3.11-slim
+    working_dir: /app
+    command: sh -c "pip install --no-cache-dir -r engine/requirements.txt && uvicorn engine.app.main:app --host 0.0.0.0 --port 8000"
     volumes:
-      - storage:/storage
-    # No "ports": the engine is only reachable from the internal network (CDC §9).
+      - ./engine:/app/engine:ro
+      - storage:/app/storage
+    # No "ports": the engine is only reachable from the internal network (CDC §8).
     expose:
       - "8000"
+    # The web image creates the storage folders with the right owner.
+    depends_on:
+      - web
     restart: unless-stopped
 
   web:
@@ -37,20 +44,23 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
-      ConnectionStrings__Default: "Server=db;Database=DataToDecision;User Id=sa;Password=${SQL_SA_PASSWORD};TrustServerCertificate=True;MultipleActiveResultSets=true"
+      ConnectionStrings__Default: "Host=db;Port=5432;Database=datatodecision;Username=d2d;Password=${POSTGRES_PASSWORD}"
       Engine__Mode: ${ENGINE_MODE:-Http}
       Engine__BaseUrl: http://engine:8000
       Engine__ApiKey: ${ENGINE_API_KEY}
       Seed__AdminEmail: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env}
       Seed__AdminPassword: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      Email__SmtpHost: ${SMTP_HOST:-}
+      Email__UserName: ${SMTP_USER:-}
+      Email__Password: ${SMTP_PASSWORD:-}
     ports:
       - "${WEB_PORT:-8080}:8080"
     volumes:
-      - storage:/storage
+      - storage:/app/storage
       - dpkeys:/keys
     restart: unless-stopped
 
 volumes:
-  sqldata:
+  pgdata:
   storage:
   dpkeys:

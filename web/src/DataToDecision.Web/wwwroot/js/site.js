@@ -138,6 +138,17 @@
             });
         });
 
+        // Informative password strength: <input data-strength="#target">
+        document.querySelectorAll("input[data-strength]").forEach(function (input) {
+            var target = document.querySelector(input.getAttribute("data-strength"));
+            input.addEventListener("input", function () {
+                var v = input.value;
+                var kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter(function (r) { return r.test(v); }).length;
+                var score = (v.length >= 12) + (v.length >= 16) + (kinds >= 3) + (new Set(v).size >= 8);
+                target.textContent = !v ? "" : "Strength: " + (v.length < 12 ? "too short" : ["weak", "weak", "fair", "good", "strong"][score]);
+            });
+        });
+
         // Submit the parent form when a select changes: <select data-autosubmit>
         document.querySelectorAll("select[data-autosubmit]").forEach(function (select) {
             select.addEventListener("change", function () {

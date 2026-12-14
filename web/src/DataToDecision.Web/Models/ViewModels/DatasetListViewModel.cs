@@ -3,6 +3,7 @@ namespace DataToDecision.Web.Models.ViewModels;
 /// <summary>Values of Dataset.Status shared by the back-end and the views.</summary>
 public static class DatasetStatuses
 {
+    public const string AwaitingImport = "AwaitingImport";
     public const string Uploaded = "Uploaded";
     public const string Profiling = "Profiling";
     public const string NeedsCleaning = "NeedsCleaning";
@@ -36,6 +37,16 @@ public class DatasetRowViewModel
     public int? QualityScore { get; set; }
     public string Status { get; set; } = DatasetStatuses.Uploaded;
     public DateTime UploadedAt { get; set; }
+    public DateTime LastActivityAt { get; set; }
+    public string FileType { get; set; } = "CSV";
+    public long FileSize { get; set; }
+    public bool IsSample { get; set; }
     public string? OwnerEmail { get; set; }
     public string? ErrorMessage { get; set; }
 }
+
+public record ImportPreviewViewModel(int DatasetId, string DatasetName, string FileType, DataToDecision.Web.Services.Import.ImportPreview Preview);
+public record ShareRow(int Id, string Email, string Permission, DateTime GrantedAt);
+public record ShareCandidate(string UserId, string Label);
+public record DatasetDetailsViewModel(DataToDecision.Web.Models.Entities.Dataset Dataset, string Owner, bool CanEdit,
+    List<ShareRow> Shares, List<ShareCandidate> Candidates);

@@ -25,28 +25,22 @@ Navigateur ──► ASP.NET Core MVC (web/) ──REST/JSON──► FastAPI (e
 
 ## Démarrage
 
-### En local (développement, sans Python)
+### En local (développement)
 
-Prérequis : SDK .NET 10 et SQL Server LocalDB (installé avec Visual Studio).
+Prérequis : SDK .NET 8 ou plus récent avec le runtime 8, et PostgreSQL 16.
+Voir [docs/installation.md](docs/installation.md).
 
 ```bash
+docker compose up -d db                 # ou un PostgreSQL installé sur la machine
 cd web/src/DataToDecision.Web
 dotnet run
 ```
 
-- La base `DataToDecision` est créée et migrée automatiquement sur `(localdb)\MSSQLLocalDB`.
+- La base est créée et migrée automatiquement au démarrage.
 - En Development, le moteur intégré (`Engine:Mode = Fake`) remplace le service Python.
-- Comptes créés au premier démarrage (Development uniquement) :
-
-| Email | Mot de passe | Rôle |
-|---|---|---|
-| `admin@d2d.local` | `Admin1234` | Admin |
-| `analyste@d2d.local` | `Demo1234` | Analyste |
-| `analyste2@d2d.local` | `Demo1234` | Analyste |
-| `decideur@d2d.local` | `Demo1234` | Décideur |
-
-Pour utiliser le vrai moteur Python : lancer `engine/` sur le port 8000 et passer
-`Engine__Mode=Http` (variable d'environnement) ou modifier `appsettings.Development.json`.
+- Sans serveur SMTP, les e-mails (vérification, réinitialisation) sont écrits dans `storage/temp/mail/`.
+- Comptes créés au premier démarrage (Development uniquement), mot de passe `Demo-Password-2026` :
+  `admin@d2d.local`, `analyste@d2d.local`, `analyste2@d2d.local`, `decideur@d2d.local`.
 
 ### Avec Docker
 
@@ -55,15 +49,13 @@ cp .env.example .env        # puis renseigner les secrets
 docker compose up --build   # web sur http://localhost:8080
 ```
 
-`web`, `engine`, `db` (SQL Server 2022) et un volume `storage` partagé entre `web` et `engine`.
-Le moteur n'est pas exposé hors du réseau Docker. Sans moteur Python :
-`ENGINE_MODE=Fake docker compose up --build web db`.
+`web`, `engine`, `db` (PostgreSQL 16) et un volume `storage` partagé entre `web` et `engine`.
 
 ### Tests
 
 ```bash
 cd web
-dotnet test                 # 37 tests xUnit (stockage, client du moteur, contrôleur Datasets, nettoyage, mapping)
+dotnet test                 # tests xUnit, dont le parcours complet en mémoire
 ```
 
 ### Migrations
@@ -85,7 +77,7 @@ dotnet ef migrations add <Nom> --output-dir Data/Migrations
 
 | Document | Contenu |
 |---|---|
-| [docs/cahier-des-charges.md](docs/cahier-des-charges.md) | Cahier des charges v1.1 |
+| [docs/cahier-des-charges.md](docs/cahier-des-charges.md) | Cahier des charges v1.1 (la version V3 ajoute les exigences décrites dans [docs/v3-etat.md](docs/v3-etat.md)) |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Journal des décisions d'équipe |
 | [docs/front-end-contract.md](docs/front-end-contract.md) | Routes, ViewModels et JSON attendus par les écrans |
 | [docs/api-contract/openapi.yaml](docs/api-contract/openapi.yaml) | Contrat de l'API du moteur Python |

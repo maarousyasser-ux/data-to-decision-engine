@@ -103,10 +103,16 @@
                         Rules &amp; thresholds
                     </a>
                 </li>
+                <li><a class="@Active("Admin", "Jobs")" asp-controller="Admin" asp-action="Jobs">Processing jobs</a></li>
+                <li><a class="@Active("Admin", "Audit")" asp-controller="Admin" asp-action="Audit">Audit log</a></li>
             </ul>
         }
 
         <div class="sidebar-footer">
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <ul class="sidebar-nav mb-1"><li><a class="@Active("Profile")" asp-controller="Profile" asp-action="Index">Profile &amp; security</a></li></ul>
+            }
             @if (User.Identity?.IsAuthenticated == true)
             {
                 <form asp-controller="Account" asp-action="Logout" method="post">

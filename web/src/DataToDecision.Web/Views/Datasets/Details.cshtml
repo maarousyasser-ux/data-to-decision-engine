@@ -1,0 +1,89 @@
+@model DatasetDetailsViewModel
+@{
+    var d = Model.Dataset;
+    ViewData["Title"] = "Dataset details";
+    ViewData["DatasetId"] = d.Id;
+    ViewData["DatasetName"] = d.Name;
+}
+<div class="page-header">
+    <div><h1>@d.Name</h1><p class="subtitle"><partial name="_StatusBadge" model="d.Status" /></p></div>
+    <div class="page-actions">
+        @if (d.Status == DatasetStatuses.AwaitingImport && Model.CanEdit)
+        {
+            <a class="btn btn-primary" asp-action="Preview" asp-route-id="@d.Id">Validate import</a>
+        }
+        else if (d.Status != DatasetStatuses.AwaitingImport)
+        {
+            <a class="btn btn-primary" asp-controller="Profiling" asp-action="Report" asp-route-id="@d.Id">Open report</a>
+        }
+    </div>
+</div>
+
+@if (d.Status == DatasetStatuses.Failed)
+{
+    <div class="alert alert-danger d-flex justify-content-between align-items-center">
+        <span>@d.ErrorMessage</span>
+        @if (Model.CanEdit)
+        {
+            <form asp-action="Retry" asp-route-id="@d.Id" method="post" class="m-0"><button class="btn btn-sm btn-danger">Retry</button></form>
+        }
+    </div>
+}
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <section class="d2d-card d2d-card-body">
+            <h2 class="h5">File</h2>
+            <dl class="row mb-0">
+                <dt class="col-5">Owner</dt><dd class="col-7">@Model.Owner</dd>
+                <dt class="col-5">Imported</dt><dd class="col-7">@Fmt.DateTime(d.UploadedAt)</dd>
+                <dt class="col-5">Last activity</dt><dd class="col-7">@Fmt.DateTime(d.LastActivityAt)</dd>
+                <dt class="col-5">Type and size</dt><dd class="col-7">@d.FileType · @Fmt.Size(d.FileSizeBytes)</dd>
+                <dt class="col-5">Reading</dt><dd class="col-7">@(d.FileType == "XLSX" ? "sheet " + d.SheetName : d.Encoding + ", separator " + (d.Delimiter == "\t" ? "tab" : d.Delimiter)), header row @d.HeaderRow</dd>
+                <dt class="col-5">Rows × columns</dt><dd class="col-7">@Fmt.Int(d.RowCount) × @Fmt.Int(d.ColumnCount)</dd>
+                <dt class="col-5">Versions</dt><dd class="col-7">cleaning v@(d.CleaningVersion), mapping v@(d.MappingVersion)</dd>
+            </dl>
+        </section>
+    </div>
+    @if (Model.CanEdit)
+    {
+        <div class="col-lg-6">
+            <section class="d2d-card d2d-card-body mb-4">
+                <h2 class="h5">Rename</h2>
+                <form asp-action="Rename" asp-route-id="@d.Id" method="post" class="d-flex gap-2">
+                    <input class="form-control" name="name" value="@d.Name" maxlength="200" required aria-label="Dataset name" />
+                    <button class="btn btn-outline-primary">Rename</button>
+                </form>
+            </section>
+            <section class="d2d-card d2d-card-body">
+                <h2 class="h5">Share with a Décideur</h2>
+                @if (Model.Candidates.Count == 0)
+                {
+                    <p class="text-muted mb-0">No Décideur account exists yet.</p>
+                }
+                else
+                {
+                    <form asp-action="Share" asp-route-id="@d.Id" method="post">
+                        <select class="form-select mb-2" name="userId" aria-label="Décideur" required>
+                            @foreach (var c in Model.Candidates) { <option value="@c.UserId">@c.Label</option> }
+                        </select>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="allowExport" value="true" id="allowExport" />
+                            <label class="form-check-label" for="allowExport">May also export and download reports</label>
+                        </div>
+                        <button class="btn btn-primary">Share</button>
+                    </form>
+                }
+                @foreach (var share in Model.Shares)
+                {
+                    <div class="d-flex justify-content-between align-items-center border-top mt-2 pt-2">
+                        <span class="small">@share.Email · @(share.Permission == "Export" ? "view and export" : "view only") · @Fmt.Date(share.GrantedAt)</span>
+                        <form asp-action="Unshare" asp-route-id="@d.Id" asp-route-accessId="@share.Id" method="post" class="m-0">
+                            <button class="btn btn-sm btn-outline-danger">Remove</button>
+                        </form>
+                    </div>
+                }
+            </section>
+        </div>
+    }
+</div>

@@ -13,6 +13,7 @@ public class HomeController : Controller
         return View();
     }
 
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     public IActionResult Privacy()
     {
         return View();

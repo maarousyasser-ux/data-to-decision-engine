@@ -1,0 +1,14 @@
+@* Shown when KPI and insights were computed on an older version of the data (RF-55). Model: dataset id. *@
+@model int
+@if (ViewData["Stale"] is true)
+{
+    <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="alert">
+        <span><strong>Outdated results.</strong> The cleaning or the mapping changed since these figures were computed.</span>
+        @if (ViewData["CanRecalculate"] is true)
+        {
+            <form asp-controller="Dashboard" asp-action="Recalculate" asp-route-id="@Model" method="post" class="m-0">
+                <button type="submit" class="btn btn-sm btn-warning" disabled="@(ViewData["Busy"] is true)" data-busy-text="Recalculating…">Recalculate</button>
+            </form>
+        }
+    </div>
+}

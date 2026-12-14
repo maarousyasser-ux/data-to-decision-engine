@@ -35,4 +35,6 @@ public class ColumnProfileRowViewModel
     public string IssueType { get; set; } = "None";
     public string? IssueDetail { get; set; }
     public string? SuggestedFix { get; set; }
+    public int DistinctCount { get; set; }
+    public string StatisticsJson { get; set; } = "{}";
 }

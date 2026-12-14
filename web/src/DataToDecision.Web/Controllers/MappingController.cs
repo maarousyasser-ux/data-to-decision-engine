@@ -1,3 +1,4 @@
+using DataToDecision.Web.Services.Jobs;
 using System.Text.Json;
 using DataToDecision.Web.Data;
 using DataToDecision.Web.Extensions;
@@ -17,12 +18,14 @@ public class MappingController : Controller
     private readonly AppDbContext _db;
     private readonly IDatasetService _datasets;
     private readonly ILogger<MappingController> _logger;
+    private readonly IProcessingJobService _jobs;
 
-    public MappingController(AppDbContext db, IDatasetService datasets, ILogger<MappingController> logger)
+    public MappingController(AppDbContext db, IDatasetService datasets, ILogger<MappingController> logger, IProcessingJobService jobs)
     {
         _db = db;
         _datasets = datasets;
         _logger = logger;
+        _jobs = jobs;
     }
 
     [HttpGet]
@@ -52,8 +55,24 @@ public class MappingController : Controller
             return View("Index", await BuildModelAsync(dataset, submitted, error, ct));
         }
 
+        if (await _jobs.HasActiveJobAsync(dataset.Id, ct))
+        {
+            return View("Index", await BuildModelAsync(dataset, submitted, ProcessingJobService.BusyMessage, ct));
+        }
+
         _db.ColumnMappings.RemoveRange(_db.ColumnMappings.Where(m => m.DatasetId == dataset.Id));
-        _db.ColumnMappings.AddRange(submitted.Select(c => new ColumnMapping { DatasetId = dataset.Id, ColumnName = c.ColumnName, Role = c.Role }));
+        _db.ColumnMappings.AddRange(submitted.Select(c => new ColumnMapping
+        {
+            DatasetId = dataset.Id,
+            ColumnName = c.ColumnName,
+            Role = c.Role,
+            IsRequired = c.Role == MappingRoles.Date || c.Role == MappingRoles.Amount,
+        }));
+        // New mapping version: everything computed with the old one is stale (RF-54, RF-55).
+        dataset.MappingVersion++;
+        dataset.OneRowPerOrder = input.OneRowPerOrder && submitted.All(c => c.Role != MappingRoles.OrderId);
+        dataset.LastActivityAt = DateTime.UtcNow;
+        await _datasets.MarkStaleAsync(dataset.Id, ct);
         await _db.SaveChangesAsync(ct);
 
         try
@@ -76,11 +95,11 @@ public class MappingController : Controller
         {
             return "Unknown role.";
         }
-        var missing = MappingRoles.Required.Where(r => columns.All(c => c.Role != r)).ToList();
-        if (missing.Count > 0)
+        if (!MappingRoles.HasRequired(columns.Select(c => c.Role)))
         {
-            return $"{string.Join(" and ", missing)} {(missing.Count > 1 ? "are" : "is")} required to build the dashboard.";
+            return "A Date column and a revenue are required: map Amount, or both Quantity and UnitPrice.";
         }
+
         var duplicated = columns.Where(c => c.Role != MappingRoles.Ignore).GroupBy(c => c.Role).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
         return duplicated.Count > 0 ? $"The {string.Join(", ", duplicated)} role is used by several columns — keep only one." : null;
     }
@@ -117,6 +136,7 @@ public class MappingController : Controller
             DatasetName = dataset.Name,
             ReusedFromDatasetName = reusedFrom,
             ErrorMessage = error,
+            OneRowPerOrder = dataset.OneRowPerOrder,
             Columns = profiles.Select(p => new MappingColumnRowViewModel
             {
                 ColumnName = p.ColumnName,
@@ -138,8 +158,9 @@ public class MappingController : Controller
         {
             (MappingRoles.OrderId, null, new[] { "order_id", "orderid", "order id", "order_no", "commande", "invoice", "facture", "transaction_id" }),
             (MappingRoles.Date, "Date", new[] { "date", "jour", "day", "time", "created" }),
-            (MappingRoles.Amount, "Number", new[] { "price", "prix", "amount", "montant", "revenue", "sales", "total", "ca", "unit_price" }),
             (MappingRoles.Quantity, "Number", new[] { "qty", "quantity", "quantite", "quantité", "units", "qte" }),
+            (MappingRoles.UnitPrice, "Number", new[] { "unit_price", "unitprice", "unit price", "price", "prix" }),
+            (MappingRoles.Amount, "Number", new[] { "amount", "montant", "revenue", "sales", "total", "ca" }),
             (MappingRoles.Return, null, new[] { "return", "retour", "refund", "rembours" }),
             (MappingRoles.Region, null, new[] { "region", "région", "city", "ville", "country", "pays", "store", "magasin" }),
             (MappingRoles.Category, "Category", new[] { "category", "categorie", "catégorie", "product", "produit", "type", "family", "famille", "segment" }),

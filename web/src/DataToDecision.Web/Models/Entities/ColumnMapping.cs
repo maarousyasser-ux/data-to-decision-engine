@@ -10,4 +10,5 @@ public class ColumnMapping
 
     /// <summary>One of MappingRoles: Date, Amount, Quantity, Category, Region, OrderId, Return, Ignore.</summary>
     public string Role { get; set; } = "Ignore";
+    public bool IsRequired { get; set; }
 }

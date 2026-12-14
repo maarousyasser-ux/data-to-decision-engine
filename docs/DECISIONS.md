@@ -129,3 +129,15 @@ Toute décision qui touche le contrat d'API, le modèle de données ou un fichie
 - The solution targets .NET 10 (LTS), matching the Dockerfile and the installed SDK.
 - Run the real engine from the repository root: `uvicorn engine.app.main:app --host 127.0.0.1 --port 8000`, then start the web app with `Engine__Mode=Http`.
 - Open points: `engine/Dockerfile` is empty, the engine does not check `X-API-Key`, and `/profile` accepts any path.
+
+## Cahier des charges V3 (2026-12-14) — décisions à valider en équipe
+
+| Sujet | Décision |
+|---|---|
+| Plateforme | .NET 8 et PostgreSQL (Npgsql). Les migrations SQL Server sont remplacées par une migration PostgreSQL : une ancienne base locale n'est pas reprise. |
+| Mots de passe | 12 caractères minimum, sans règle de composition ; mots courants refusés. Remplace D16. |
+| Import | La détection d'encodage, séparateur, feuille et en-tête est faite en C# en attendant `POST /inspect`. Le moteur lit une copie CSV UTF-8 normalisée ; le brut n'est pas modifié. |
+| Mapping | Revenu = Amount, sinon Quantity × UnitPrice (auparavant Amount × Quantity). |
+| Langue et formats | Interface en anglais ; affichage MAD, jj/mm/aaaa, nombres au format français. |
+| Partage | Un Décideur ne voit que les datasets partagés ; l'export demande une permission distincte. |
+

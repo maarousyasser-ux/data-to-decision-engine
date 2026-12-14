@@ -16,5 +16,9 @@ public class Insight
 
     /// <summary>Open | Done.</summary>
     public string Status { get; set; } = "Open";
+    public DateTime? CompletedAt { get; set; }
+    public string EvaluationStatus { get; set; } = "Evaluated";
+    public string? NotEvaluatedReason { get; set; }
+    public bool IsStale { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

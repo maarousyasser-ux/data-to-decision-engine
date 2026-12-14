@@ -14,6 +14,23 @@
     </div>
 </div>
 
+<form method="get" asp-action="Users" class="d2d-card d2d-card-body mb-3 filter-bar" aria-label="Filter accounts">
+    <div><label class="form-label small mb-1" for="search">Search</label>
+        <input class="form-control form-control-sm" id="search" name="search" value="@Model.Search" placeholder="Name or email" /></div>
+    <div><label class="form-label small mb-1" for="role">Role</label>
+        <select class="form-select form-select-sm" id="role" name="role">
+            <option value="">All roles</option>
+            @foreach (var r in Model.Roles) { <option value="@r" selected="@(r == Model.RoleFilter)">@AppRoles.Label(r)</option> }
+        </select></div>
+    <div><label class="form-label small mb-1" for="status">Status</label>
+        <select class="form-select form-select-sm" id="status" name="status">
+            <option value="">All</option>
+            <option value="active" selected="@(Model.StatusFilter == "active")">Active</option>
+            <option value="disabled" selected="@(Model.StatusFilter == "disabled")">Disabled</option>
+        </select></div>
+    <div><button class="btn btn-sm btn-primary" type="submit">Apply</button></div>
+</form>
+
 <section class="d2d-card">
     <div class="table-responsive">
         <table class="table d2d-table">
@@ -54,7 +71,7 @@
                             }
                         </td>
                         <td class="num">@u.DatasetCount</td>
-                        <td class="text-muted small text-nowrap">@u.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</td>
+                        <td class="text-muted small text-nowrap">@u.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy")</td>
                         <td>
                             @if (isMe)
                             {

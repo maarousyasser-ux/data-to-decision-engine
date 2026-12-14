@@ -24,7 +24,7 @@
             <span class="fw-semibold text-body">@Model.DatasetName</span>
             @if (!busy && Model.Status != DatasetStatuses.Failed)
             {
-                <span> · @Model.RowCount.ToString("N0") rows · @Model.ColumnCount columns</span>
+                <span> · @Model.RowCount.ToString("#,0", Fmt.Fr) rows · @Model.ColumnCount columns</span>
             }
             <span class="ms-2"><partial name="_StatusBadge" model="Model.Status" /></span>
         </p>
@@ -72,10 +72,10 @@ else
 {
     <div class="kpi-grid">
         <partial name="_KpiCard" model='new KpiCardViewModel { Label = "Quality score", Value = Model.QualityScore + " / 100", Tone = scoreTone, Hint = Model.QualityScore >= 80 ? "Good — ready for analysis" : "Cleaning recommended" }' />
-        <partial name="_KpiCard" model='new KpiCardViewModel { Label = "Missing values", Value = Model.MissingCells.ToString("N0"), Hint = Model.MissingPct.ToString("0.#") + " % of all cells", Tone = Model.MissingCells > 0 ? "warning" : "good" }' />
-        <partial name="_KpiCard" model='new KpiCardViewModel { Label = "Duplicate rows", Value = Model.DuplicateRows.ToString("N0"), Hint = "Identical rows", Tone = Model.DuplicateRows > 0 ? "danger" : "good" }' />
-        <partial name="_KpiCard" model='new KpiCardViewModel { Label = "Outliers", Value = Model.OutlierCount.ToString("N0"), Hint = "Outside Q1 − 1.5·IQR / Q3 + 1.5·IQR", Tone = Model.OutlierCount > 0 ? "warning" : "good" }' />
-        <partial name="_KpiCard" model='new KpiCardViewModel { Label = "Format issues", Value = Model.FormatIssues.ToString("N0"), Hint = "Mixed dates, case, numbers as text", Tone = Model.FormatIssues > 0 ? "warning" : "good" }' />
+        <partial name="_KpiCard" model='new KpiCardViewModel { Label = "Missing values", Value = Model.MissingCells.ToString("#,0", Fmt.Fr), Hint = Model.MissingPct.ToString("0.#") + " % of all cells", Tone = Model.MissingCells > 0 ? "warning" : "good" }' />
+        <partial name="_KpiCard" model='new KpiCardViewModel { Label = "Duplicate rows", Value = Model.DuplicateRows.ToString("#,0", Fmt.Fr), Hint = "Identical rows", Tone = Model.DuplicateRows > 0 ? "danger" : "good" }' />
+        <partial name="_KpiCard" model='new KpiCardViewModel { Label = "Outliers", Value = Model.OutlierCount.ToString("#,0", Fmt.Fr), Hint = "Outside Q1 − 1.5·IQR / Q3 + 1.5·IQR", Tone = Model.OutlierCount > 0 ? "warning" : "good" }' />
+        <partial name="_KpiCard" model='new KpiCardViewModel { Label = "Format issues", Value = Model.FormatIssues.ToString("#,0", Fmt.Fr), Hint = "Mixed dates, case, numbers as text", Tone = Model.FormatIssues > 0 ? "warning" : "good" }' />
     </div>
 
     <section class="d2d-card" aria-labelledby="columns-title">
@@ -95,6 +95,7 @@ else
                         <th scope="col">Missing</th>
                         <th scope="col">Problem</th>
                         <th scope="col">Suggested fix</th>
+                        <th scope="col">Statistics</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -144,6 +145,24 @@ else
                                 }
                             </td>
                             <td class="small">@(c.SuggestedFix ?? "—")</td>
+                            <td class="small" style="min-width: 190px">
+                                @{ var st = System.Text.Json.JsonSerializer.Deserialize<DataToDecision.Web.Services.Engine.ColumnStatistics>(c.StatisticsJson is "{}" or "" ? "null" : c.StatisticsJson); }
+                                @if (st is null)
+                                {
+                                    <text>—</text>
+                                }
+                                else if (st.Min is not null)
+                                {
+                                    <div>min @Fmt.Number(st.Min.Value) · max @Fmt.Number(st.Max!.Value)</div>
+                                    <div>mean @Fmt.Number(st.Mean!.Value) · median @Fmt.Number(st.Median!.Value)</div>
+                                    <div class="text-muted">std dev @Fmt.Number(st.StdDev!.Value)</div>
+                                }
+                                else
+                                {
+                                    <div>@Fmt.Int(st.Distinct) distinct</div>
+                                    <div class="text-muted">@string.Join(", ", st.Frequent)</div>
+                                }
+                            </td>
                         </tr>
                     }
                 </tbody>

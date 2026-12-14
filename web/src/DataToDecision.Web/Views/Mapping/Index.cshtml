@@ -8,7 +8,7 @@
 <div class="page-header">
     <div>
         <h1>Column mapping</h1>
-        <p class="subtitle">Tell DataToDecision what each column means. <strong>Date</strong> and <strong>Amount</strong> are required to build the dashboard.</p>
+        <p class="subtitle">Tell DataToDecision what each column means. A <strong>Date</strong> and a revenue are required: <strong>Amount</strong>, or <strong>Quantity</strong> and <strong>UnitPrice</strong>.</p>
     </div>
 </div>
 
@@ -65,7 +65,7 @@
                                         <select name="Columns[@i].Role" class="form-select form-select-sm role-select" aria-label="Role of @c.ColumnName">
                                             @foreach (var r in Model.AvailableRoles)
                                             {
-                                                <option value="@r" selected="@(r == c.SelectedRole)">@r@(Model.RequiredRoles.Contains(r) ? " *" : "")</option>
+                                                <option value="@r" selected="@(r == c.SelectedRole)">@r</option>
                                             }
                                         </select>
                                         @if (!string.IsNullOrEmpty(c.SuggestedRole) && c.SuggestedRole != MappingRoles.Ignore)
@@ -86,6 +86,10 @@
                 <div class="d2d-card-header"><h2 id="compute-title">What the dashboard will compute</h2></div>
                 <div class="d2d-card-body">
                     <ul class="compute-list" id="compute-list" aria-live="polite"></ul>
+                    <div class="form-check mt-3" id="orders-definition">
+                        <input class="form-check-input" type="checkbox" name="OneRowPerOrder" value="true" id="OneRowPerOrder" checked="@Model.OneRowPerOrder" />
+                        <label class="form-check-label small" for="OneRowPerOrder">There is no order id, and <strong>one row is one order</strong>.</label>
+                    </div>
                     <div id="mapping-errors" class="alert alert-warning small mt-3 mb-0" role="alert" hidden></div>
                     <button type="submit" id="build-btn" class="btn btn-primary w-100 mt-3" data-busy-text="Building dashboard…">Build dashboard →</button>
                     <p class="small text-muted mt-2 mb-0">The mapping is saved and reused automatically for files with the same columns.</p>

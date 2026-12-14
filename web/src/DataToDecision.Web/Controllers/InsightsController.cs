@@ -41,13 +41,18 @@ public class InsightsController : Controller
             .Include(i => i.Dataset)
             .ToListAsync(ct);
 
+        ViewData["Stale"] = id is not null && await _db.KpiSnapshots.AnyAsync(k => k.DatasetId == id && k.IsStale, ct);
+        ViewData["CanRecalculate"] = id is not null && await _datasets.GetAsync(id.Value, User, DatasetAccess.Edit, ct) is not null;
+
         return View(new InsightsViewModel
         {
             DatasetId = id,
             DatasetName = datasetName,
             Filter = Filters.Contains(severity) ? severity! : "All",
             CanMarkDone = User.CanEdit(),
-            Insights = insights.Select(ToViewModel).ToList(),
+            Insights = insights.Where(i => i.EvaluationStatus == "Evaluated").Select(ToViewModel).ToList(),
+            NotEvaluated = insights.Where(i => i.EvaluationStatus == "NotEvaluated")
+                .Select(i => new NotEvaluatedRule(i.Title, i.NotEvaluatedReason ?? "", i.Dataset?.Name)).ToList(),
         });
     }
 
@@ -62,6 +67,7 @@ public class InsightsController : Controller
         }
 
         insight.Status = "Done";
+        insight.CompletedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
 
         if (Request.Headers.Accept.ToString().Contains("application/json", StringComparison.OrdinalIgnoreCase))
@@ -80,6 +86,7 @@ public class InsightsController : Controller
         Evidence = i.Evidence,
         Recommendation = i.Recommendation,
         Status = i.Status,
+        IsStale = i.IsStale,
         CreatedAt = i.CreatedAt,
         DatasetName = i.Dataset?.Name,
     };

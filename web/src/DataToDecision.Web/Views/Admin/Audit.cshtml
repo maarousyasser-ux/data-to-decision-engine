@@ -1,0 +1,24 @@
+@model List<DataToDecision.Web.Models.Entities.AuditLog>
+@using DataToDecision.Web.Infrastructure
+@{ ViewData["Title"] = "Audit log"; }
+<div class="page-header"><div><h1>Audit log</h1><p class="subtitle">Last 200 sensitive operations. No password, token or data row is recorded.</p></div></div>
+<section class="d2d-card">
+    <div class="table-responsive">
+        <table class="table d2d-table">
+            <thead><tr><th>Date</th><th>User</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
+            <tbody>
+                @foreach (var a in Model)
+                {
+                    <tr>
+                        <td class="small text-nowrap">@Fmt.DateTime(a.Timestamp)</td>
+                        <td class="small">@(a.UserEmail ?? "—")</td>
+                        <td class="fw-semibold">@a.Action</td>
+                        <td class="small text-muted">@a.EntityType @a.EntityId</td>
+                        <td class="small text-muted" style="word-break: break-word">@a.MetadataJson</td>
+                    </tr>
+                }
+                @if (Model.Count == 0) { <tr><td colspan="5" class="text-muted">Nothing recorded yet.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</section>

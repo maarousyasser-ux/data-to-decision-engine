@@ -1,3 +1,4 @@
+using DataToDecision.Web.Infrastructure;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -27,7 +28,7 @@ public class ReportService : IReportService
         _storage = storage;
     }
 
-    public async Task<Report> GenerateAsync(Dataset dataset, string format, string userId, CancellationToken ct = default)
+    public async Task<Report> GenerateAsync(Dataset dataset, string format, string userId, IReadOnlyList<ChartImage>? charts = null, CancellationToken ct = default)
     {
         format = format.ToUpperInvariant();
         if (!IReportService.Formats.Contains(format))
@@ -45,21 +46,18 @@ public class ReportService : IReportService
             switch (format)
             {
                 case "CSV":
-                    await using (var input = _storage.OpenRead(dataset.CleanedFilePath))
-                    {
-                        await input.CopyToAsync(output, ct);
-                    }
-                    break;
                 case "XLSX":
                     TabularData table;
                     await using (var input = _storage.OpenRead(dataset.CleanedFilePath))
                     {
-                        table = TabularFile.Read(input, dataset.CleanedFilePath);
+                        table = CsvSafety.Neutralize(TabularFile.Read(input, dataset.CleanedFilePath));
                     }
-                    TabularFile.WriteXlsx(table, output, "Cleaned data");
+
+                    if (format == "CSV") TabularFile.WriteCsv(table, output);
+                    else TabularFile.WriteXlsx(table, output, "Cleaned data");
                     break;
                 default:
-                    var document = await BuildPdfAsync(dataset, ct);
+                    var document = await BuildPdfAsync(dataset, charts ?? Array.Empty<ChartImage>(), ct);
                     document.GeneratePdf(output);
                     break;
             }
@@ -72,6 +70,8 @@ public class ReportService : IReportService
             FilePath = fileRef,
             FileSizeBytes = _storage.GetSize(fileRef),
             GeneratedByUserId = userId,
+            CleaningVersion = dataset.CleaningVersion,
+            MappingVersion = dataset.MappingVersion,
             GeneratedAt = DateTime.UtcNow,
         };
         _db.Reports.Add(report);
@@ -82,7 +82,10 @@ public class ReportService : IReportService
     public (string ContentType, string FileName) DescribeDownload(Report report, Dataset dataset)
     {
         var baseName = Path.GetFileNameWithoutExtension(dataset.Name);
-        var stamp = report.GeneratedAt.ToString("yyyyMMdd-HHmm", Inv);
+        var author = report.GeneratedBy?.Email?.Split('@')[0];
+        var stamp = report.GeneratedAt.ToString("yyyyMMdd-HHmm", Inv)
+                    + (string.IsNullOrEmpty(author) ? "" : "-" + author)
+                    + $"-c{report.CleaningVersion}-m{report.MappingVersion}";
         return report.Format switch
         {
             "CSV" => ("text/csv", $"{baseName}-cleaned-{stamp}.csv"),
@@ -93,7 +96,7 @@ public class ReportService : IReportService
 
     // ------------------------------------------------------------------ PDF
 
-    private async Task<IDocument> BuildPdfAsync(Dataset dataset, CancellationToken ct)
+    private async Task<IDocument> BuildPdfAsync(Dataset dataset, IReadOnlyList<ChartImage> charts, CancellationToken ct)
     {
         var owner = await _db.Users.Where(u => u.Id == dataset.UserId).Select(u => u.FullName).FirstOrDefaultAsync(ct);
         var summary = await _db.ProfileSummaries.FirstOrDefaultAsync(p => p.DatasetId == dataset.Id, ct);
@@ -117,7 +120,7 @@ public class ReportService : IReportService
                     col.Item().Text("DataToDecision — Decision report").FontSize(18).Bold().FontColor(Indigo);
                     col.Item().Text(dataset.Name).FontSize(12).SemiBold();
                 });
-                row.ConstantItem(150).AlignRight().Text($"Generated {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC").FontSize(8).FontColor("#6B7280");
+                row.ConstantItem(150).AlignRight().Text($"Generated {Fmt.DateTime(DateTime.UtcNow)}").FontSize(8).FontColor("#6B7280");
             });
 
             page.Content().PaddingVertical(12).Column(col =>
@@ -130,8 +133,11 @@ public class ReportService : IReportService
                     void Line(string k, string v) { t.Cell().Text(k).FontColor("#6B7280"); t.Cell().Text(v); }
                     Line("File", dataset.Name);
                     Line("Owner", owner ?? "—");
-                    Line("Uploaded", dataset.UploadedAt.ToString("yyyy-MM-dd HH:mm", Inv) + " UTC");
-                    Line("Rows × columns (cleaned)", $"{dataset.RowCount:N0} × {dataset.ColumnCount}");
+                    Line("Data version", $"cleaning v{dataset.CleaningVersion}, mapping v{dataset.MappingVersion}");
+                    if (snapshot?.IsStale == true)
+                        Line("Warning", $"KPI and insights are outdated: they were computed with cleaning v{snapshot.CleaningVersion}, mapping v{snapshot.MappingVersion}.");
+                    Line("Uploaded", Fmt.DateTime(dataset.UploadedAt));
+                    Line("Rows × columns (cleaned)", $"{Fmt.Int(dataset.RowCount)} × {dataset.ColumnCount}");
                 });
 
                 col.Item().Element(Section("2. Data quality")).Row(row =>
@@ -142,10 +148,10 @@ public class ReportService : IReportService
                     {
                         row.RelativeItem().PaddingLeft(10).Column(c =>
                         {
-                            c.Item().Text($"Missing values: {summary.MissingCells:N0} ({summary.MissingPct:0.#} %)");
-                            c.Item().Text($"Duplicate rows: {summary.DuplicateRows:N0}");
-                            c.Item().Text($"Outliers: {summary.OutlierCount:N0}");
-                            c.Item().Text($"Format issues: {summary.FormatIssues:N0}");
+                            c.Item().Text($"Missing values: {Fmt.Int(summary.MissingCells)} ({Fmt.Number(summary.MissingPct, 1)} %)");
+                            c.Item().Text($"Duplicate rows: {Fmt.Int(summary.DuplicateRows)}");
+                            c.Item().Text($"Outliers: {Fmt.Int(summary.OutlierCount)}");
+                            c.Item().Text($"Format issues: {Fmt.Int(summary.FormatIssues)}");
                         });
                     }
                 });
@@ -159,26 +165,39 @@ public class ReportService : IReportService
                     }
                     e.Row(row =>
                     {
-                        KpiBox(row.RelativeItem(), "Total revenue", snapshot.Revenue.ToString("N0", Inv), analysis?.Kpis.RevenueDeltaPct);
-                        KpiBox(row.RelativeItem(), "Orders", snapshot.Orders.ToString("N0", Inv), analysis?.Kpis.OrdersDeltaPct);
-                        KpiBox(row.RelativeItem(), "Average basket", snapshot.AvgBasket.ToString("N2", Inv), analysis?.Kpis.AvgBasketDeltaPct);
-                        KpiBox(row.RelativeItem(), "Return rate", snapshot.ReturnRate is { } r ? r.ToString("0.#", Inv) + " %" : "N/A", analysis?.Kpis.ReturnRateDeltaPct);
+                        KpiBox(row.RelativeItem(), "Total revenue", Fmt.Number(snapshot.Revenue, 0) + " MAD", analysis?.Kpis.RevenueDeltaPct);
+                        KpiBox(row.RelativeItem(), "Orders", snapshot.Orders is { } o ? Fmt.Int(o) : "N/A", analysis?.Kpis.OrdersDeltaPct);
+                        KpiBox(row.RelativeItem(), "Average basket", snapshot.AvgBasket is { } ab ? Fmt.Number(ab) + " MAD" : "N/A", analysis?.Kpis.AvgBasketDeltaPct);
+                        KpiBox(row.RelativeItem(), "Return rate", snapshot.ReturnRate is { } r ? Fmt.Number(r, 1) + " %" : "N/A", analysis?.Kpis.ReturnRateDeltaPct);
                     });
                 });
 
-                if (analysis is not null && analysis.Monthly.Count > 0)
+                if (charts.Count > 0)
                 {
                     col.Item().Element(Section("4. Charts")).Column(c =>
                     {
                         c.Spacing(8);
-                        c.Item().Text("Monthly revenue").SemiBold();
-                        c.Item().Height(170).Svg(LineChartSvg(analysis.Monthly, 520, 170));
-                        if (analysis.ByCategory.Count > 0)
+                        foreach (var chart in charts)
                         {
-                            var bars = analysis.ByCategory.Take(8).ToList();
-                            c.Item().Text("Revenue by category").SemiBold();
-                            c.Item().Height(26 * bars.Count + 10).Svg(BarChartSvg(bars, 520, 26 * bars.Count + 10));
+                            c.Item().ShowEntire().Column(x =>
+                            {
+                                x.Item().Text(chart.Title).SemiBold();
+                                x.Item().MaxHeight(230).Image(chart.Png).FitArea();
+                            });
                         }
+                    });
+                }
+                else if (analysis is not null && analysis.Monthly.Count > 0)
+                {
+                    // Export started without the dashboard: values as tables, and say so (RF-47).
+                    col.Item().Element(Section("4. Charts")).Column(c =>
+                    {
+                        c.Spacing(8);
+                        c.Item().Text("No chart image was provided by the browser: the values are shown as tables. "
+                                      + "Export from the dashboard to include the charts.").Italic().FontColor("#6B7280");
+                        ValueTable(c.Item(), "Month", analysis.Monthly.Select(m => (m.Period, m.Value)));
+                        if (analysis.ByCategory.Count > 0)
+                            ValueTable(c.Item(), "Category", analysis.ByCategory.Take(10).Select(x => (x.Category, x.Value)));
                     });
                 }
 
@@ -192,7 +211,7 @@ public class ReportService : IReportService
                     e.Column(c =>
                     {
                         c.Spacing(6);
-                        foreach (var i in insights)
+                        foreach (var i in insights.Where(i => i.EvaluationStatus == "Evaluated"))
                         {
                             c.Item().ShowEntire().BorderLeft(3).BorderColor(SeverityColor(i.Severity)).PaddingLeft(8).Column(x =>
                             {
@@ -205,6 +224,11 @@ public class ReportService : IReportService
                                 x.Item().Text("Evidence: " + i.Evidence).FontSize(9);
                                 x.Item().Text("Action: " + i.Recommendation).FontSize(9);
                             });
+                        }
+
+                        foreach (var i in insights.Where(i => i.EvaluationStatus == "NotEvaluated"))
+                        {
+                            c.Item().Text($"Not evaluated — {i.Title}: {i.NotEvaluatedReason}").FontSize(9).FontColor("#6B7280");
                         }
                     });
                 });
@@ -230,7 +254,7 @@ public class ReportService : IReportService
                             t.Cell().PaddingVertical(2).Text(s.Action).FontColor(color);
                             t.Cell().PaddingVertical(2).Text(s.ColumnName ?? "(all rows)").FontColor(color);
                             t.Cell().PaddingVertical(2).Text(StepParameters.Describe(s.Parameters) ?? "—").FontColor(color);
-                            t.Cell().PaddingVertical(2).AlignRight().Text(s.AffectedRows.ToString("N0", Inv)).FontColor(color);
+                            t.Cell().PaddingVertical(2).AlignRight().Text(Fmt.Int(s.AffectedRows)).FontColor(color);
                             t.Cell().PaddingVertical(2).PaddingLeft(8).Text(s.IsActive ? "active" : "undone").FontColor(color);
                         }
                     });
@@ -288,53 +312,16 @@ public class ReportService : IReportService
         _ => "#1D4ED8",
     };
 
-    internal static string LineChartSvg(List<PeriodValueDto> points, int width, int height)
-    {
-        const int left = 50, right = 10, top = 10, bottom = 22;
-        var max = Math.Max(1, points.Max(p => p.Value));
-        double X(int i) => left + (points.Count == 1 ? 0 : (double)i / (points.Count - 1) * (width - left - right));
-        double Y(decimal v) => top + (1 - (double)(v / max)) * (height - top - bottom);
-
-        var sb = new StringBuilder($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\">");
-        for (var g = 0; g <= 4; g++)
+    private static void ValueTable(IContainer container, string label, IEnumerable<(string Name, decimal Value)> rows) =>
+        container.Table(t =>
         {
-            var v = max * g / 4;
-            var y = Y(v).ToString("0.#", Inv);
-            sb.Append($"<line x1=\"{left}\" x2=\"{width - right}\" y1=\"{y}\" y2=\"{y}\" stroke=\"#EEF0F3\"/>");
-            sb.Append($"<text x=\"{left - 6}\" y=\"{y}\" font-size=\"8\" fill=\"#6B7280\" text-anchor=\"end\" dominant-baseline=\"middle\">{Compact(v)}</text>");
-        }
-        var path = string.Join(" ", points.Select((p, i) => $"{(i == 0 ? "M" : "L")}{X(i).ToString("0.#", Inv)},{Y(p.Value).ToString("0.#", Inv)}"));
-        sb.Append($"<path d=\"{path}\" fill=\"none\" stroke=\"{Indigo}\" stroke-width=\"2\"/>");
-        var step = (int)Math.Ceiling(points.Count / 8.0);
-        for (var i = 0; i < points.Count; i += step)
-        {
-            var label = DateTime.TryParseExact(points[i].Period, "yyyy-MM", Inv, DateTimeStyles.None, out var month) ? month.ToString("MMM yy", Inv) : points[i].Period;
-            sb.Append($"<text x=\"{X(i).ToString("0.#", Inv)}\" y=\"{height - 6}\" font-size=\"8\" fill=\"#6B7280\" text-anchor=\"middle\">{label}</text>");
-        }
-        return sb.Append("</svg>").ToString();
-    }
-
-    internal static string BarChartSvg(List<CategoryValueDto> bars, int width, int height)
-    {
-        const int labelWidth = 110, right = 60;
-        var max = Math.Max(1, bars.Max(b => b.Value));
-        var sb = new StringBuilder($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\">");
-        for (var i = 0; i < bars.Count; i++)
-        {
-            var y = 4 + i * 26;
-            var w = (double)(bars[i].Value / max) * (width - labelWidth - right);
-            var label = System.Security.SecurityElement.Escape(bars[i].Category.Length > 18 ? bars[i].Category[..17] + "…" : bars[i].Category);
-            sb.Append($"<text x=\"{labelWidth - 6}\" y=\"{y + 10}\" font-size=\"9\" fill=\"#374151\" text-anchor=\"end\" dominant-baseline=\"middle\">{label}</text>");
-            sb.Append($"<rect x=\"{labelWidth}\" y=\"{y}\" width=\"{Math.Max(1, w).ToString("0.#", Inv)}\" height=\"18\" rx=\"3\" fill=\"{Indigo}\"/>");
-            sb.Append($"<text x=\"{(labelWidth + w + 4).ToString("0.#", Inv)}\" y=\"{y + 10}\" font-size=\"8\" fill=\"#6B7280\" dominant-baseline=\"middle\">{Compact(bars[i].Value)}</text>");
-        }
-        return sb.Append("</svg>").ToString();
-    }
-
-    private static string Compact(decimal v) => v switch
-    {
-        >= 1_000_000 => (v / 1_000_000).ToString("0.#", Inv) + "M",
-        >= 1_000 => (v / 1_000).ToString("0.#", Inv) + "k",
-        _ => v.ToString("0", Inv),
-    };
+            t.ColumnsDefinition(c => { c.RelativeColumn(); c.ConstantColumn(120); });
+            t.Cell().BorderBottom(1).BorderColor("#E5E7EB").Text(label).SemiBold().FontSize(9);
+            t.Cell().BorderBottom(1).BorderColor("#E5E7EB").AlignRight().Text("Revenue (MAD)").SemiBold().FontSize(9);
+            foreach (var row in rows)
+            {
+                t.Cell().Text(row.Name).FontSize(9);
+                t.Cell().AlignRight().Text(Fmt.Number(row.Value, 0)).FontSize(9);
+            }
+        });
 }
