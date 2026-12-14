@@ -55,6 +55,8 @@ public class KpiDto
     public decimal? RevenueDeltaPct { get; set; }
     public decimal? OrdersDeltaPct { get; set; }
     public decimal? AvgBasketDeltaPct { get; set; }
+
+    /// <summary>Difference in percentage points, not a percent change.</summary>
     public decimal? ReturnRateDeltaPct { get; set; }
 }
 

@@ -34,6 +34,28 @@ def test_read_csv_and_xlsx_return_identical_structure(tmp_path):
     assert csv_meta["columns"] == xlsx_meta["columns"] == ["id", "name", "amount"]
 
 
+@pytest.mark.parametrize(
+    ("content", "encoding", "separator", "expected_name"),
+    [
+        ("name,amount\nAlice,10\n", "utf-8", ",", "Alice"),
+        ("name;amount\nAlice;10\n", "utf-8", ";", "Alice"),
+        ("name;amount\nAndré;10\n", "latin-1", ";", "André"),
+    ],
+)
+def test_reads_comma_semicolon_and_latin1_csvs(
+    tmp_path, content, encoding, separator, expected_name
+):
+    path = tmp_path / "sales.csv"
+    path.write_bytes(content.encode(encoding))
+
+    frame, metadata = read_file(str(path))
+
+    assert frame.loc[0, "name"] == expected_name
+    assert metadata["separator"] == separator
+    assert metadata["encoding"] == encoding
+    assert metadata["rows"] == 1
+
+
 def test_unsupported_extension_raises_clean_error(tmp_path):
     bad_ext = tmp_path / "notes.json"
     bad_ext.write_text('{"a": 1}', encoding="utf-8")

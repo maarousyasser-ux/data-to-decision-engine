@@ -9,9 +9,15 @@ paths:
       responses:
         "200":
           description: Engine is healthy
+          content:
+            application/json:
+              example:
+                status: ok
   /profile:
     post:
       summary: Profile a CSV or XLSX file
+      security:
+        - ApiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -49,9 +55,13 @@ paths:
           description: File could not be read
         "422":
           description: One or more requested columns do not exist
+        "401":
+          description: A valid X-API-Key header is required
   /clean/preview:
     post:
       summary: Preview active cleaning steps and estimate quality
+      security:
+        - ApiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -91,9 +101,13 @@ paths:
                 logs: []
         "400":
           description: Invalid path or cleaning step
+        "401":
+          description: A valid X-API-Key header is required
   /clean/apply:
     post:
       summary: Apply active cleaning steps and save a new CSV
+      security:
+        - ApiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -127,7 +141,137 @@ paths:
                 logs: []
         "400":
           description: Invalid path or cleaning step
+        "401":
+          description: A valid X-API-Key header is required
+  /analyze:
+    post:
+      summary: Analyze KPIs and trends
+      description: Revenue uses Amount, otherwise Quantity multiplied by UnitPrice. Unsupported metrics include an unavailable reason.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeRequest"
+            example:
+              file_path: raw/sales.csv
+              mapping:
+                OrderDate: Date
+                Amount: Amount
+                OrderID: OrderId
+                Category: Category
+                Region: Region
+                Returned: ReturnStatus
+              filters:
+                from: "2025-01-01"
+                to: "2025-12-31"
+                category: Electronics
+              one_row_per_order: false
+              comparison: previousMonth
+      responses:
+        "200":
+          description: KPIs, trends, category totals, and filter choices
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyzeResponse"
+              example:
+                current_period: "2025-12"
+                previous_period: "2025-11"
+                kpis:
+                  revenue: 12500.0
+                  orders: 120
+                  avg_basket: 104.17
+                  return_rate: 4.17
+                  revenue_delta_pct: 8.25
+                  orders_delta_pct: 2.56
+                  avg_basket_delta_pct: 5.55
+                  return_rate_delta_pct: -1.25
+                  unavailable_reasons: {}
+                monthly:
+                  - period: "2025-11"
+                    value: 11545.0
+                  - period: "2025-12"
+                    value: 12500.0
+                previous_year_monthly: null
+                by_category:
+                  - category: Electronics
+                    value: 4875.0
+                categories: [Books, Electronics]
+                regions: [Casablanca, Rabat]
+        "400":
+          description: File or mapping could not be analyzed
+        "422":
+          description: Invalid request body
+        "401":
+          description: A valid X-API-Key header is required
+  /insights:
+    post:
+      summary: Evaluate business insight rules
+      description: Enabled rules with insufficient input return NotEvaluated and a reason.
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InsightsRequest"
+            example:
+              file_path: raw/sales.csv
+              mapping:
+                OrderDate: Date
+                Amount: Amount
+                OrderID: OrderId
+                Category: Category
+                ReturnStatus: ReturnStatus
+              rules:
+                - rule_key: returns_rising
+                  threshold: 3
+                  enabled: true
+                - rule_key: price_spikes
+                  threshold: 1.5
+                  enabled: true
+                - rule_key: revenue_concentration
+                  threshold: 39
+                  enabled: true
+                - rule_key: basket_decline
+                  threshold: 0
+                  enabled: true
+                - rule_key: seasonal_peak
+                  threshold: 1.6
+                  enabled: true
+              one_row_per_order: false
+      responses:
+        "200":
+          description: Evaluated findings and explicit non-evaluation reasons
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InsightsResponse"
+              example:
+                insights:
+                  - rule_key: returns_rising
+                    title: Return rate rising for 3 months (Fashion)
+                    severity: High
+                    evidence: "Return rate 2.0% → 5.0% → 8.0% → 11.0% from 2026-09 to 2026-12."
+                    recommendation: Analyse products and categories whose return rates are increasing.
+                    evaluation_status: Evaluated
+                    not_evaluated_reason: null
+        "400":
+          description: File, mapping, or rule configuration is invalid
+        "422":
+          description: Invalid request body
+        "401":
+          description: A valid X-API-Key header is required
 components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
   schemas:
     ProfileOptions:
       type: object
@@ -313,3 +457,183 @@ components:
           items:
             type: object
             additionalProperties: true
+    AnalyzeFilters:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date
+          nullable: true
+        to:
+          type: string
+          format: date
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        region:
+          type: string
+          nullable: true
+    AnalyzeRequest:
+      type: object
+      required: [file_path, mapping]
+      properties:
+        file_path:
+          type: string
+        mapping:
+          type: object
+          additionalProperties:
+            type: string
+          description: Map each source column to Date, Amount, Quantity, UnitPrice, Category, Region, OrderId, Return, or ReturnStatus.
+        filters:
+          allOf:
+            - $ref: "#/components/schemas/AnalyzeFilters"
+          nullable: true
+        one_row_per_order:
+          type: boolean
+          default: false
+        comparison:
+          type: string
+          enum: [previousMonth, previousYear]
+          default: previousMonth
+    KpiResponse:
+      type: object
+      properties:
+        revenue:
+          type: number
+        orders:
+          type: integer
+          nullable: true
+        avg_basket:
+          type: number
+          nullable: true
+        return_rate:
+          type: number
+          nullable: true
+        revenue_delta_pct:
+          type: number
+          nullable: true
+        orders_delta_pct:
+          type: number
+          nullable: true
+        avg_basket_delta_pct:
+          type: number
+          nullable: true
+        return_rate_delta_pct:
+          type: number
+          description: Difference in percentage points.
+          nullable: true
+        unavailable_reasons:
+          type: object
+          additionalProperties:
+            type: string
+    PeriodValue:
+      type: object
+      required: [period, value]
+      properties:
+        period:
+          type: string
+          example: "2025-11"
+        value:
+          type: number
+    CategoryValue:
+      type: object
+      required: [category, value]
+      properties:
+        category:
+          type: string
+        value:
+          type: number
+    AnalyzeResponse:
+      type: object
+      required: [kpis, monthly, by_category, categories, regions]
+      properties:
+        current_period:
+          type: string
+          nullable: true
+        previous_period:
+          type: string
+          nullable: true
+        kpis:
+          $ref: "#/components/schemas/KpiResponse"
+        monthly:
+          type: array
+          items:
+            $ref: "#/components/schemas/PeriodValue"
+        previous_year_monthly:
+          type: array
+          nullable: true
+          items:
+            $ref: "#/components/schemas/PeriodValue"
+        by_category:
+          type: array
+          items:
+            $ref: "#/components/schemas/CategoryValue"
+        categories:
+          type: array
+          items:
+            type: string
+        regions:
+          type: array
+          items:
+            type: string
+    RuleConfig:
+      type: object
+      required: [rule_key]
+      properties:
+        rule_key:
+          type: string
+          enum: [returns_rising, price_spikes, revenue_concentration, basket_decline, seasonal_peak]
+        threshold:
+          type: number
+          minimum: 0
+          nullable: true
+        enabled:
+          type: boolean
+          default: true
+    InsightsRequest:
+      type: object
+      required: [file_path, mapping]
+      properties:
+        file_path:
+          type: string
+        mapping:
+          type: object
+          additionalProperties:
+            type: string
+        rules:
+          type: array
+          items:
+            $ref: "#/components/schemas/RuleConfig"
+        one_row_per_order:
+          type: boolean
+          default: false
+    Insight:
+      type: object
+      required: [rule_key, title, severity, evidence, recommendation, evaluation_status]
+      properties:
+        rule_key:
+          type: string
+        title:
+          type: string
+        severity:
+          type: string
+          enum: [High, Medium, Info]
+        evidence:
+          type: string
+        recommendation:
+          type: string
+        evaluation_status:
+          type: string
+          enum: [Evaluated, NotEvaluated]
+        not_evaluated_reason:
+          type: string
+          nullable: true
+    InsightsResponse:
+      type: object
+      required: [insights]
+      properties:
+        insights:
+          type: array
+          items:
+            $ref: "#/components/schemas/Insight"

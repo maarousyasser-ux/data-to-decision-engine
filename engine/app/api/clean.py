@@ -4,6 +4,7 @@ from uuid import uuid4
 import pandas as pd
 from fastapi import APIRouter, HTTPException, status
 
+from engine.app.api.security import engine_api_key_documentation
 from engine.app.config import STORAGE_DIR, get_quality_weights
 from engine.app.core.file_io import read_file
 from engine.app.core.quality_score import quality_score
@@ -17,7 +18,12 @@ from engine.app.services.cleaner import clean_file, preview_dataframe
 from engine.app.services.profiler import profile_dataframe
 from engine.app.utils.errors import AppError
 
-router = APIRouter(prefix="/clean", tags=["cleaning"])
+router = APIRouter(
+    prefix="/clean",
+    tags=["cleaning"],
+    dependencies=[engine_api_key_documentation],
+    responses={401: {"description": "A valid X-API-Key header is required."}},
+)
 
 
 def _resolve_storage_path(file_path: str) -> Path:
@@ -46,7 +52,15 @@ def _score(df: pd.DataFrame) -> float:
     return quality_score(profile_dataframe(df), weights)
 
 
-@router.post("/preview", response_model=CleanPreviewResponse)
+@router.post(
+    "/preview",
+    response_model=CleanPreviewResponse,
+    summary="Preview cleaning steps",
+    description=(
+        "Replay the active steps from the raw file and return a reproducible "
+        "sample with before/after rows, change logs, and projected quality."
+    ),
+)
 def preview_cleaning(request: CleanPreviewRequest) -> dict:
     try:
         source_path = _resolve_storage_path(request.file_path)
@@ -80,7 +94,15 @@ def preview_cleaning(request: CleanPreviewRequest) -> dict:
         ) from exc
 
 
-@router.post("/apply", response_model=CleanApplyResponse)
+@router.post(
+    "/apply",
+    response_model=CleanApplyResponse,
+    summary="Apply cleaning steps",
+    description=(
+        "Replay active steps from the raw file, save a new CSV inside "
+        "storage/cleaned, and return row counts, logs, and the new score."
+    ),
+)
 def apply_cleaning(request: CleanApplyRequest) -> dict:
     try:
         source_path = _resolve_storage_path(request.file_path)

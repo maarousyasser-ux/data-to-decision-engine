@@ -31,3 +31,7 @@ storage/cleaned/*
 storage/reports/*
 storage/temp/*
 !storage/**/.gitkeep
+engine/tests/data/sales_test.csv
+.coverage
+.coverage.*
+htmlcov/

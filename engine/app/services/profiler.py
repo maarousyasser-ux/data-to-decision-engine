@@ -5,6 +5,7 @@ from typing import Any
 import pandas as pd
 
 from engine.app.core.type_detection import (
+    coerce_numeric,
     detect_column_type,
     detect_mixed_date_formats,
     is_mixed_date_column,
@@ -13,7 +14,7 @@ from engine.app.core.type_detection import (
 
 def detect_outliers_iqr(series: pd.Series) -> pd.Series:
     """Return a boolean mask identifying IQR outliers in a numeric Series."""
-    numeric = pd.to_numeric(series, errors="coerce")
+    numeric = coerce_numeric(series)
     q1 = numeric.quantile(0.25)
     q3 = numeric.quantile(0.75)
     if pd.isna(q1) or pd.isna(q3):
@@ -35,7 +36,7 @@ def iqr_outlier_count(series: pd.Series) -> int:
 
 
 def iqr_outlier_bounds(series: pd.Series) -> tuple[float | None, float | None]:
-    numeric = pd.to_numeric(series, errors="coerce").dropna()
+    numeric = coerce_numeric(series).dropna()
     if numeric.empty:
         return None, None
 
@@ -144,6 +145,9 @@ def profile_column(series: pd.Series) -> dict[str, Any]:
         "non_missing": non_missing,
         "unique": int(series.nunique(dropna=True)),
         "unique_count": int(series.nunique(dropna=True)),
+        "sample_values": [
+            str(value) for value in series.dropna().head(3).tolist()
+        ],
         "issue": None,
         "suggested_fix": None,
         "issues": [],
@@ -158,7 +162,7 @@ def profile_column(series: pd.Series) -> dict[str, Any]:
         fixes.append("Fill with median")
 
     if column_type == "Number":
-        numeric = pd.to_numeric(series, errors="coerce").dropna()
+        numeric = coerce_numeric(series).dropna()
         lower, upper = iqr_outlier_bounds(series)
         profile.update({
             "min": float(numeric.min()) if not numeric.empty else None,

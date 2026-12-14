@@ -332,7 +332,7 @@ public class FakeEngineClient : IPythonEngineClient
                 response.Kpis.RevenueDeltaPct = Delta(cur.Revenue, prev.Revenue);
                 response.Kpis.OrdersDeltaPct = canCount ? Delta(cur.Orders, prev.Orders) : null;
                 response.Kpis.AvgBasketDeltaPct = canCount ? Delta(cur.Basket, prev.Basket) : null;
-                response.Kpis.ReturnRateDeltaPct = cur.ReturnRate is { } cr && prev.ReturnRate is { } pr ? Delta(cr, pr) : null;
+                response.Kpis.ReturnRateDeltaPct = cur.ReturnRate is { } cr && prev.ReturnRate is { } pr ? cr - pr : null;
             }
         }
 

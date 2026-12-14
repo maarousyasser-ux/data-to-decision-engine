@@ -22,17 +22,20 @@ services:
     restart: unless-stopped
 
   engine:
-    # engine/Dockerfile is not written yet: run the source with a plain Python image until it is.
-    image: python:3.11-slim
-    working_dir: /app
-    command: sh -c "pip install --no-cache-dir -r engine/requirements.txt && uvicorn engine.app.main:app --host 0.0.0.0 --port 8000"
+    build:
+      context: .
+      dockerfile: engine/Dockerfile
+    image: data-to-decision-engine:local
+    environment:
+      STORAGE_DIR: /app/storage
+      ENGINE_API_KEY: ${ENGINE_API_KEY:?Set ENGINE_API_KEY in .env}
+      QUALITY_SCORE_WEIGHTS: ${QUALITY_SCORE_WEIGHTS:-}
     volumes:
-      - ./engine:/app/engine:ro
       - storage:/app/storage
     # No "ports": the engine is only reachable from the internal network (CDC §8).
     expose:
       - "8000"
-    # The web image creates the storage folders with the right owner.
+    # The web image creates the shared storage folders before the engine starts.
     depends_on:
       - web
     restart: unless-stopped

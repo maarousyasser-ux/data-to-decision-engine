@@ -1,7 +1,7 @@
 
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class CleaningStep(BaseModel):
@@ -11,6 +11,22 @@ class CleaningStep(BaseModel):
 
 
 class CleanPreviewRequest(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "file_path": "raw/sales.csv",
+                    "steps": [
+                        {"strategy": "cap_iqr", "column": "amount", "params": {}},
+                        {"strategy": "normalize_case", "column": "category", "params": {}},
+                    ],
+                    "sample_size": 3,
+                    "seed": 42,
+                }
+            ]
+        }
+    )
+
     file_path: str
     steps: list[CleaningStep] = Field(default_factory=list)
     sample_size: int = Field(default=3, ge=0)
@@ -18,6 +34,20 @@ class CleanPreviewRequest(BaseModel):
 
 
 class CleanApplyRequest(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "file_path": "raw/sales.csv",
+                    "steps": [
+                        {"strategy": "fill_median", "column": "amount", "params": {}},
+                        {"strategy": "cap_iqr", "column": "amount", "params": {}},
+                    ],
+                }
+            ]
+        }
+    )
+
     file_path: str
     steps: list[CleaningStep] = Field(default_factory=list)
 

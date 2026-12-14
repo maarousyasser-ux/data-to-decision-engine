@@ -10,25 +10,27 @@ namespace DataToDecision.Web.Services.Engine;
 /// <summary>
 /// Adapter between the web application and the Python service in engine/. It translates the web DTOs to the
 /// JSON the engine accepts today (snake_case, "strategy/column/params" steps) and back.
-/// /analyze and /insights are not implemented in engine/ yet: they are computed in C# until they are.
 /// BaseAddress, timeout and the X-API-Key header are configured in ServiceCollectionExtensions.
 /// </summary>
 public class PythonEngineClient : IPythonEngineClient
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions EngineJson = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        PropertyNameCaseInsensitive = true,
+    };
     private const int PreviewPool = 1000;
 
     private readonly HttpClient _http;
     private readonly IFileStorageService _storage;
     private readonly ILogger<PythonEngineClient> _logger;
-    private readonly FakeEngineClient _localAnalytics;
 
     public PythonEngineClient(HttpClient http, IFileStorageService storage, ILogger<PythonEngineClient> logger)
     {
         _http = http;
         _storage = storage;
         _logger = logger;
-        _localAnalytics = new FakeEngineClient(storage);
     }
 
     public async Task<bool> HealthAsync(CancellationToken ct = default)
@@ -171,11 +173,46 @@ public class PythonEngineClient : IPythonEngineClient
         });
     }
 
-    public Task<AnalyzeResponse> AnalyzeAsync(AnalyzeRequest request, CancellationToken ct = default) =>
-        _localAnalytics.AnalyzeAsync(request, ct);
+    public async Task<AnalyzeResponse> AnalyzeAsync(AnalyzeRequest request, CancellationToken ct = default)
+    {
+        var filters = request.Filters is null ? null : new
+        {
+            from = request.Filters.From,
+            to = request.Filters.To,
+            category = request.Filters.Category,
+            region = request.Filters.Region,
+        };
+        var root = await PostAsync("analyze", new
+        {
+            file_path = _storage.ResolvePath(request.FileRef),
+            mapping = request.Mapping,
+            filters,
+            one_row_per_order = request.OneRowPerOrder,
+            comparison = request.Comparison ?? "previousMonth",
+        }, ct);
+        return Read(() =>
+            JsonSerializer.Deserialize<AnalyzeResponse>(root.GetRawText(), EngineJson)
+            ?? throw new JsonException("The analyze response was empty."));
+    }
 
-    public Task<InsightsResponse> InsightsAsync(InsightsRequest request, CancellationToken ct = default) =>
-        _localAnalytics.InsightsAsync(request, ct);
+    public async Task<InsightsResponse> InsightsAsync(InsightsRequest request, CancellationToken ct = default)
+    {
+        var root = await PostAsync("insights", new
+        {
+            file_path = _storage.ResolvePath(request.FileRef),
+            mapping = request.Mapping,
+            rules = request.Rules.Select(rule => new
+            {
+                rule_key = rule.RuleKey,
+                threshold = rule.Threshold,
+                enabled = rule.Enabled,
+            }),
+            one_row_per_order = request.OneRowPerOrder,
+        }, ct);
+        return Read(() =>
+            JsonSerializer.Deserialize<InsightsResponse>(root.GetRawText(), EngineJson)
+            ?? throw new JsonException("The insights response was empty."));
+    }
 
     /// <summary>Screen action keys (CleaningViewModel) to engine registry names.</summary>
     private static object ToEngineStep(CleanStepDto step)
@@ -230,7 +267,7 @@ public class PythonEngineClient : IPythonEngineClient
         {
             return map();
         }
-        catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or FormatException or ArgumentOutOfRangeException)
+        catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or FormatException or ArgumentOutOfRangeException or JsonException)
         {
             _logger.LogError(ex, "Engine response does not match the expected shape");
             throw new EngineException("The analysis service returned an unexpected answer.", ex);

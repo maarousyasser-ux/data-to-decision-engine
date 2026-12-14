@@ -47,4 +47,7 @@ QUALITY_WEIGHTS = dict(DEFAULT_QUALITY_WEIGHTS)
 QUALITY_SCORE_WEIGHTS = dict(DEFAULT_QUALITY_WEIGHTS)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-STORAGE_DIR = PROJECT_ROOT / "storage"
+STORAGE_DIR = Path(
+    os.getenv("STORAGE_DIR", str(PROJECT_ROOT / "storage"))
+).resolve()
+ENGINE_API_KEY = os.getenv("ENGINE_API_KEY")

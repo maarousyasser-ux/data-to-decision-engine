@@ -1,3 +1,4 @@
+import math
 import re
 from typing import Any
 
@@ -16,6 +17,68 @@ DATE_FORMATS = (
     "%b %d, %Y",
     "%B %d, %Y",
 )
+
+
+NUMERIC_TYPE_THRESHOLD = 0.9
+
+
+def _parse_number(value: Any) -> float | None:
+    if pd.isna(value):
+        return None
+
+    text = str(value).strip().replace("\u00a0", "").replace(" ", "")
+    if not text:
+        return None
+
+    if "," in text and "." in text:
+        if re.fullmatch(r"[+-]?\d{1,3}(?:\.\d{3})+,\d+", text):
+            text = text.replace(".", "").replace(",", ".")
+        elif re.fullmatch(r"[+-]?\d{1,3}(?:,\d{3})+\.\d+", text):
+            text = text.replace(",", "")
+        else:
+            return None
+    elif "," in text:
+        if re.fullmatch(r"[+-]?\d{1,3}(?:,\d{3})+", text):
+            text = text.replace(",", "")
+        elif text.count(",") == 1:
+            text = text.replace(",", ".")
+        else:
+            return None
+
+    try:
+        number = float(text)
+    except ValueError:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def coerce_numeric(series: pd.Series) -> pd.Series:
+    """Parse numeric values, including unambiguous comma-decimal and grouped forms."""
+    if pd.api.types.is_numeric_dtype(series.dtype):
+        return pd.to_numeric(series, errors="coerce")
+    return series.map(_parse_number).astype("float64")
+
+
+def parse_mixed_dates(series: pd.Series) -> pd.Series:
+    """Parse mixed date formats, keeping ISO year-first dates unambiguous."""
+    text = series.astype("string").str.strip()
+    year_first = text.str.match(r"^\d{4}[-/]", na=False)
+    parsed = pd.Series(pd.NaT, index=series.index, dtype="datetime64[ns]")
+    if year_first.any():
+        parsed.loc[year_first] = pd.to_datetime(
+            series.loc[year_first],
+            format="mixed",
+            dayfirst=False,
+            errors="coerce",
+        )
+    if (~year_first).any():
+        parsed.loc[~year_first] = pd.to_datetime(
+            series.loc[~year_first],
+            format="mixed",
+            dayfirst=True,
+            errors="coerce",
+        )
+    return parsed
 
 
 def date_formats(series: pd.Series) -> list[str]:
@@ -91,11 +154,20 @@ def detect_column_type(series: pd.Series) -> str:
     non_missing = series.dropna()
     if non_missing.empty:
         return "Text"
+    numeric = coerce_numeric(non_missing)
+    if numeric.notna().mean() >= NUMERIC_TYPE_THRESHOLD:
+        return "Number"
     if is_mixed_date_column(non_missing) or date_formats(non_missing):
         return "Date"
 
     text = non_missing.astype(str)
     unique = text.nunique(dropna=True)
+    if (
+        len(text) > 0
+        and unique / len(text) >= 0.9
+        and text.str.contains(r"\d", regex=True).mean() >= 0.9
+    ):
+        return "Text"
     if len(text) > 0 and (unique / len(text) <= 0.5 or unique <= 20):
         return "Category"
     return "Text"

@@ -139,4 +139,90 @@ public class PythonEngineClientTests
 
         Assert.False(await client.HealthAsync());
     }
+
+    [Fact]
+    public async Task Analyze_posts_snake_case_request_and_deserializes_engine_response()
+    {
+        var (client, handler) = Create(HttpStatusCode.OK, """
+            {
+              "current_period": "2025-01",
+              "previous_period": null,
+              "kpis": { "revenue": 12.5, "orders": 1, "avg_basket": 12.5 },
+              "monthly": [{ "period": "2025-01", "value": 12.5 }],
+              "by_category": [],
+              "categories": ["Books"],
+              "regions": []
+            }
+            """);
+        var fileRef = RawFile();
+
+        var result = await client.AnalyzeAsync(new AnalyzeRequest
+        {
+            FileRef = fileRef,
+            Mapping = new() { ["Date"] = "Date", ["Amount"] = "Amount" },
+            Filters = new AnalyzeFilters
+            {
+                From = "2025-01-01",
+                To = "2025-01-31",
+                Category = "Books",
+                Region = "Rabat",
+            },
+            OneRowPerOrder = true,
+            Comparison = "previousYear",
+        });
+
+        Assert.EndsWith("/analyze", handler.LastRequest!.RequestUri!.AbsolutePath);
+        Assert.Equal("2025-01", result.CurrentPeriod);
+        Assert.Equal(12.5m, result.Kpis.Revenue);
+        Assert.Equal(1, result.Kpis.Orders);
+        using var body = JsonDocument.Parse(handler.LastBody!);
+        var root = body.RootElement;
+        Assert.Equal(Storage.ResolvePath(fileRef), root.GetProperty("file_path").GetString());
+        Assert.Equal("2025-01-01", root.GetProperty("filters").GetProperty("from").GetString());
+        Assert.True(root.GetProperty("one_row_per_order").GetBoolean());
+        Assert.Equal("previousYear", root.GetProperty("comparison").GetString());
+    }
+
+    [Fact]
+    public async Task Insights_posts_rule_configuration_and_maps_not_evaluated_status()
+    {
+        var (client, handler) = Create(HttpStatusCode.OK, """
+            {
+              "insights": [{
+                "rule_key": "returns_rising",
+                "title": "Return rate rising",
+                "severity": "Info",
+                "evidence": "",
+                "recommendation": "",
+                "evaluation_status": "NotEvaluated",
+                "not_evaluated_reason": "No ReturnStatus column is mapped."
+              }]
+            }
+            """);
+        var fileRef = RawFile();
+
+        var result = await client.InsightsAsync(new InsightsRequest
+        {
+            FileRef = fileRef,
+            Mapping = new() { ["Date"] = "Date", ["Amount"] = "Amount" },
+            Rules = new()
+            {
+                new RuleConfigDto
+                {
+                    RuleKey = "returns_rising",
+                    Threshold = 3,
+                    Enabled = true,
+                },
+            },
+        });
+
+        Assert.EndsWith("/insights", handler.LastRequest!.RequestUri!.AbsolutePath);
+        var insight = Assert.Single(result.Insights);
+        Assert.Equal("NotEvaluated", insight.EvaluationStatus);
+        Assert.Equal("No ReturnStatus column is mapped.", insight.NotEvaluatedReason);
+        using var body = JsonDocument.Parse(handler.LastBody!);
+        var rule = body.RootElement.GetProperty("rules")[0];
+        Assert.Equal("returns_rising", rule.GetProperty("rule_key").GetString());
+        Assert.Equal(3, rule.GetProperty("threshold").GetDecimal());
+    }
 }

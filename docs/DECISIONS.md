@@ -121,14 +121,20 @@ Toute décision qui touche le contrat d'API, le modèle de données ou un fichie
 | D15 | 2026-12-10 | Oualid | Tâches longues : file en mémoire (`Channel`) + `BackgroundService`, 2 jobs en parallèle ; le statut est en base, donc les jobs interrompus par un redémarrage sont relancés au démarrage. Pas de Hangfire pour rester simple. | Proposée |
 | D16 | 2026-12-10 | Oualid | Mots de passe : 8 caractères min., majuscule, minuscule, chiffre ; verrouillage 10 min après 5 échecs. Comptes de démonstration créés uniquement en Development (`Demo1234`). | Proposée |
 
-## Web back-end against the current engine (13/12/2026)
+## Web back-end and Python engine integration
 
-- `PythonEngineClient` adapts the web DTOs to the JSON `engine/` accepts today (`file_path`, `strategy/column/params`). `engine/` is unchanged.
-- `/analyze` and `/insights` are not implemented in `engine/` yet: they are computed in C# until they are.
-- `drop_outliers` and `trim_whitespace` are not in the engine registry: the screen shows an error for them.
-- The solution targets .NET 10 (LTS), matching the Dockerfile and the installed SDK.
-- Run the real engine from the repository root: `uvicorn engine.app.main:app --host 127.0.0.1 --port 8000`, then start the web app with `Engine__Mode=Http`.
-- Open points: `engine/Dockerfile` is empty, the engine does not check `X-API-Key`, and `/profile` accepts any path.
+- In `Engine__Mode=Http`, `PythonEngineClient` sends profile, clean, analyze, and
+  insights requests to FastAPI using the shared snake_case contract. The C# fake
+  remains the Development-mode implementation.
+- `/analyze` and `/insights` calculate KPIs and evaluate the five configured
+  insight rules in Python. Enabled rules without required columns or history
+  return `NotEvaluated` with a reason.
+- `X-API-Key` is checked when `ENGINE_API_KEY` is configured. Health and
+  OpenAPI documentation remain public; Docker Compose requires the shared key.
+- The engine Docker image runs Python 3.11 and shares `/app/storage` with the web
+  service. `STORAGE_DIR` configures the engine's storage root.
+- The Python service can be started locally from the repository root with
+  `uvicorn engine.app.main:app --host 127.0.0.1 --port 8000`.
 
 ## Cahier des charges V3 (2026-12-14) — décisions à valider en équipe
 
@@ -140,4 +146,26 @@ Toute décision qui touche le contrat d'API, le modèle de données ou un fichie
 | Mapping | Revenu = Amount, sinon Quantity × UnitPrice (auparavant Amount × Quantity). |
 | Langue et formats | Interface en anglais ; affichage MAD, jj/mm/aaaa, nombres au format français. |
 | Partage | Un Décideur ne voit que les datasets partagés ; l'export demande une permission distincte. |
+
+## Analytics and insight engine
+
+- `/analyze` and `/insights` use the shared column-to-role mapping. Revenue is
+  the mapped `Amount`, otherwise `Quantity × UnitPrice`. Invalid dates or
+  non-numeric revenue values are excluded from calculations.
+- ISO year-first dates are parsed as year/month/day; ambiguous slash dates are
+  parsed day-first, matching the cleaning decision above. Numeric text supports
+  comma decimals and standard grouped thousands where the separators are
+  unambiguous.
+- pandas' default CSV parsing treats empty fields as missing; whitespace-only
+  strings remain text until a cleaning step trims them. This preserves the
+  reader and cleaner's existing missing-value behavior.
+- Return rate is returned distinct orders divided by countable orders. Without
+  `OrderId`, callers must confirm one row per order; otherwise order count,
+  average basket, and return rate are marked unavailable with a reason.
+- Return-rate deltas are percentage-point differences. Other KPI deltas are
+  percent changes. Comparisons use the previous month by default or the same
+  month one year earlier when requested.
+- Price-spike checks use mapped `UnitPrice`, falling back to `Amount`. IQR and
+  other rule thresholds are request/configuration values; insufficient data is
+  reported as `NotEvaluated`, never as a successful negative finding.
 
