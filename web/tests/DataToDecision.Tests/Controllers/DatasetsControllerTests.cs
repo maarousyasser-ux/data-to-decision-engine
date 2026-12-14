@@ -1,3 +1,7 @@
+using Microsoft.AspNetCore.Http;
+using DataToDecision.Web.Services.Audit;
+using DataToDecision.Web.Services.Import;
+using DataToDecision.Web.Services.Jobs;
 using System.Text;
 using System.Text.Json;
 using DataToDecision.Web.BackgroundJobs;
@@ -23,10 +27,10 @@ public class DatasetsControllerTests : IDisposable
     public DatasetsControllerTests()
     {
         _db.Users.AddRange(
-            new AppUser { Id = "u1", UserName = "u1@d2d.local", Email = "u1@d2d.local", FullName = "One" },
-            new AppUser { Id = "u2", UserName = "u2@d2d.local", Email = "u2@d2d.local", FullName = "Two" });
+            new ApplicationUser { Id = "u1", UserName = "u1@d2d.local", Email = "u1@d2d.local", FirstName = "One", LastName = "User" },
+            new ApplicationUser { Id = "u2", UserName = "u2@d2d.local", Email = "u2@d2d.local", FirstName = "Two", LastName = "User" });
         _db.SaveChanges();
-        _service = new DatasetService(_db, _storage.Service, new FakeEngineClient(_storage.Service), _jobs,
+        _service = new DatasetService(_db, _storage.Service, new FakeEngineClient(_storage.Service), new ProcessingJobService(_db, _jobs),
             Microsoft.Extensions.Options.Options.Create(new StorageOptions()), NullLogger<DatasetService>.Instance);
     }
 
@@ -37,29 +41,31 @@ public class DatasetsControllerTests : IDisposable
     }
 
     private DatasetsController Controller(System.Security.Claims.ClaimsPrincipal user, bool json = true) =>
-        new DatasetsController(_service, new JobProgressTracker(), Microsoft.Extensions.Options.Options.Create(new StorageOptions()))
+        new DatasetsController(_service, new JobProgressTracker(), Microsoft.Extensions.Options.Options.Create(new StorageOptions()),
+                _db, new ImportService(_storage.Service), new ProcessingJobService(_db, _jobs),
+                new AuditService(_db, new HttpContextAccessor()), NullLogger<DatasetsController>.Instance)
             .WithContext(user, json);
 
     private static string? Error(IActionResult result) =>
         JsonSerializer.SerializeToElement(Assert.IsType<BadRequestObjectResult>(result).Value).GetProperty("error").GetString();
 
     [Fact]
-    public async Task Upload_of_a_valid_csv_stores_the_raw_file_creates_the_dataset_and_queues_the_profiling()
+    public async Task Upload_of_a_valid_csv_stores_the_raw_file_creates_the_dataset_and_waits_for_the_import_to_be_validated()
     {
         var result = await Controller(TestHelpers.Analyste()).Upload(TestHelpers.CsvFile(), CancellationToken.None);
 
         var ok = Assert.IsType<OkObjectResult>(result);
         var body = JsonSerializer.SerializeToElement(ok.Value);
         var id = body.GetProperty("id").GetInt32();
-        Assert.Equal($"/Profiling/Report/{id}", body.GetProperty("redirectUrl").GetString());
+        Assert.EndsWith($"/Preview/{id}", body.GetProperty("redirectUrl").GetString());
 
         var dataset = Assert.Single(_db.Datasets);
         Assert.Equal("sales.csv", dataset.Name);
         Assert.Equal("u1", dataset.UserId);
-        Assert.Equal(DatasetStatuses.Uploaded, dataset.Status);
+        Assert.Equal(DatasetStatuses.AwaitingImport, dataset.Status);
         Assert.StartsWith("raw/", dataset.RawFilePath);
         Assert.True(_storage.Service.Exists(dataset.RawFilePath));
-        Assert.Equal(new JobRequest(JobKind.Profiling, id), Assert.Single(_jobs.Jobs));
+        Assert.Empty(_jobs.Jobs);
     }
 
     [Theory]
@@ -91,7 +97,7 @@ public class DatasetsControllerTests : IDisposable
     public async Task Upload_rejects_files_over_the_size_limit()
     {
         var file = TestHelpers.FormFile("big.csv", new byte[10], "text/csv");
-        var service = new DatasetService(_db, _storage.Service, new FakeEngineClient(_storage.Service), _jobs,
+        var service = new DatasetService(_db, _storage.Service, new FakeEngineClient(_storage.Service), new ProcessingJobService(_db, _jobs),
             Microsoft.Extensions.Options.Options.Create(new StorageOptions { MaxUploadBytes = 5 }), NullLogger<DatasetService>.Instance);
 
         Assert.Contains("maximum size", await service.ValidateUploadAsync(file));
@@ -114,7 +120,7 @@ public class DatasetsControllerTests : IDisposable
     }
 
     [Fact]
-    public async Task Admin_and_decideur_see_every_dataset_but_the_decideur_cannot_delete()
+    public async Task A_decideur_only_sees_shared_datasets_and_needs_the_export_permission()
     {
         await Controller(TestHelpers.Analyste("u1")).Upload(TestHelpers.CsvFile(), CancellationToken.None);
         var id = _db.Datasets.Single().Id;
@@ -125,10 +131,31 @@ public class DatasetsControllerTests : IDisposable
         Assert.True(admin.ShowOwner);
 
         var decideur = TestHelpers.User("u2", AppRoles.Decideur);
-        var model = Assert.IsType<DatasetListViewModel>(Assert.IsType<ViewResult>(await Controller(decideur, json: false).Index(CancellationToken.None)).Model);
-        Assert.Single(model.Datasets);
-        Assert.False(model.CanUpload);
+        Assert.Null(await _service.GetAsync(id, decideur, DatasetAccess.Read));
+
+        var access = new UserDatasetAccess { UserId = "u2", DatasetId = id };
+        _db.UserDatasetAccesses.Add(access);
+        await _db.SaveChangesAsync();
+
+        Assert.NotNull(await _service.GetAsync(id, decideur, DatasetAccess.Read));
+        Assert.Null(await _service.GetAsync(id, decideur, DatasetAccess.Export));
         Assert.Null(await _service.GetAsync(id, decideur, DatasetAccess.Edit));
+
+        access.Permission = AccessPermissions.Export;
+        await _db.SaveChangesAsync();
+        Assert.NotNull(await _service.GetAsync(id, decideur, DatasetAccess.Export));
+    }
+
+    [Fact]
+    public async Task A_dataset_cannot_have_two_active_jobs()
+    {
+        await Controller(TestHelpers.Analyste()).Upload(TestHelpers.CsvFile(), CancellationToken.None);
+        var id = _db.Datasets.Single().Id;
+        var service = new ProcessingJobService(_db, _jobs);
+
+        Assert.True(await service.TryStartAsync(id, JobKind.Profiling));
+        Assert.False(await service.TryStartAsync(id, JobKind.Cleaning));
+        Assert.Equal(id, Assert.Single(_jobs.Jobs).DatasetId);
     }
 
     [Fact]

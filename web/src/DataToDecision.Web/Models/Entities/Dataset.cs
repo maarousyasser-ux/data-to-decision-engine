@@ -7,7 +7,7 @@ public class Dataset
     public int Id { get; set; }
 
     public string UserId { get; set; } = string.Empty;
-    public AppUser? User { get; set; }
+    public ApplicationUser? User { get; set; }
 
     /// <summary>Original file name, for display only (never used to build a path).</summary>
     public string Name { get; set; } = string.Empty;
@@ -19,6 +19,25 @@ public class Dataset
     public string? CleanedFilePath { get; set; }
 
     public long FileSizeBytes { get; set; }
+    public string FileType { get; set; } = "CSV";
+
+    // How the raw file is read. The raw file itself is never modified.
+    public string? Encoding { get; set; }
+    public string? Delimiter { get; set; }
+    public string? SheetName { get; set; }
+    public int HeaderRow { get; set; } = 1;
+
+    /// <summary>Normalized UTF-8 comma CSV copy, only when the raw file needs one.</summary>
+    public string? PreparedFilePath { get; set; }
+
+    public int CleaningVersion { get; set; }
+    public int MappingVersion { get; set; }
+    public bool IsSample { get; set; }
+
+    /// <summary>The user confirmed that one row is one order (used when no OrderId column exists).</summary>
+    public bool OneRowPerOrder { get; set; }
+
+    public DateTime LastActivityAt { get; set; } = DateTime.UtcNow;
     public int? RowCount { get; set; }
     public int? ColumnCount { get; set; }
 
@@ -46,5 +65,11 @@ public class Dataset
     public ICollection<Report> Reports { get; set; } = new List<Report>();
 
     /// <summary>File the analysis works on: the cleaned file when it exists, otherwise the raw file.</summary>
-    public string WorkingFilePath => CleanedFilePath ?? RawFilePath;
+    /// <summary>What profiling and cleaning read.</summary>
+    public string SourceFilePath => PreparedFilePath ?? RawFilePath;
+
+    public string WorkingFilePath => CleanedFilePath ?? SourceFilePath;
+
+    public ICollection<ProcessingJob> Jobs { get; set; } = new List<ProcessingJob>();
+    public ICollection<UserDatasetAccess> Accesses { get; set; } = new List<UserDatasetAccess>();
 }

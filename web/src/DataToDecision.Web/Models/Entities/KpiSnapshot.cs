@@ -11,8 +11,13 @@ public class KpiSnapshot
     public string Period { get; set; } = string.Empty;
 
     public decimal Revenue { get; set; }
-    public int Orders { get; set; }
-    public decimal AvgBasket { get; set; }
+    public int? Orders { get; set; }
+    public decimal? AvgBasket { get; set; }
+    public string? PeriodStart { get; set; }
+    public string? PeriodEnd { get; set; }
+    public int CleaningVersion { get; set; }
+    public int MappingVersion { get; set; }
+    public bool IsStale { get; set; }
     public decimal? ReturnRate { get; set; }
 
     /// <summary>Full /analyze response (charts), so the unfiltered dashboard does not call the engine again.</summary>

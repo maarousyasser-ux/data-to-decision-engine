@@ -295,8 +295,9 @@ public class FakeEngineClient : IPythonEngineClient
     {
         var all = LoadFacts(request.FileRef, request.Mapping);
         var facts = ApplyFilters(all, request.Filters);
-        var hasReturn = request.Mapping.ContainsValue("Return");
+        var hasReturn = request.Mapping.ContainsValue("ReturnStatus");
         var hasOrderId = request.Mapping.ContainsValue("OrderId");
+        var canCount = hasOrderId || request.OneRowPerOrder;
 
         var months = facts.GroupBy(f => Month(f.Date)).OrderBy(g => g.Key).ToList();
         var response = new AnalyzeResponse
@@ -310,18 +311,29 @@ public class FakeEngineClient : IPythonEngineClient
         };
 
         var totals = Measure(facts, hasOrderId, hasReturn);
-        response.Kpis = new KpiDto { Revenue = totals.Revenue, Orders = totals.Orders, AvgBasket = totals.Basket, ReturnRate = totals.ReturnRate };
-
-        if (months.Count >= 1) response.CurrentPeriod = months[^1].Key;
-        if (months.Count >= 2)
+        response.Kpis = new KpiDto
         {
-            response.PreviousPeriod = months[^2].Key;
-            var cur = Measure(months[^1].ToList(), hasOrderId, hasReturn);
-            var prev = Measure(months[^2].ToList(), hasOrderId, hasReturn);
-            response.Kpis.RevenueDeltaPct = Delta(cur.Revenue, prev.Revenue);
-            response.Kpis.OrdersDeltaPct = Delta(cur.Orders, prev.Orders);
-            response.Kpis.AvgBasketDeltaPct = Delta(cur.Basket, prev.Basket);
-            response.Kpis.ReturnRateDeltaPct = cur.ReturnRate is { } cr && prev.ReturnRate is { } pr ? Delta(cr, pr) : null;
+            Revenue = totals.Revenue,
+            Orders = canCount ? totals.Orders : null,
+            AvgBasket = canCount ? totals.Basket : null,
+            ReturnRate = totals.ReturnRate,
+        };
+        if (months.Count >= 1)
+        {
+            response.CurrentPeriod = months[^1].Key;
+            var reference = DateTime.ParseExact(months[^1].Key, "yyyy-MM", Inv)
+                .AddMonths(request.Comparison == "previousYear" ? -12 : -1).ToString("yyyy-MM", Inv);
+            var before = months.FirstOrDefault(m => m.Key == reference);
+            if (before is not null)
+            {
+                response.PreviousPeriod = reference;
+                var cur = Measure(months[^1].ToList(), hasOrderId, hasReturn);
+                var prev = Measure(before.ToList(), hasOrderId, hasReturn);
+                response.Kpis.RevenueDeltaPct = Delta(cur.Revenue, prev.Revenue);
+                response.Kpis.OrdersDeltaPct = canCount ? Delta(cur.Orders, prev.Orders) : null;
+                response.Kpis.AvgBasketDeltaPct = canCount ? Delta(cur.Basket, prev.Basket) : null;
+                response.Kpis.ReturnRateDeltaPct = cur.ReturnRate is { } cr && prev.ReturnRate is { } pr ? Delta(cr, pr) : null;
+            }
         }
 
         var byMonth = all.GroupBy(f => Month(f.Date)).ToDictionary(g => g.Key, g => g.Sum(f => f.Revenue));
@@ -352,24 +364,36 @@ public class FakeEngineClient : IPythonEngineClient
             var name = mapping.FirstOrDefault(kv => kv.Value == role).Key;
             return name is null ? -1 : table.Headers.IndexOf(name);
         }
-        int date = Col("Date"), amount = Col("Amount"), qty = Col("Quantity"), cat = Col("Category"),
-            region = Col("Region"), order = Col("OrderId"), ret = Col("Return");
-        if (date < 0 || amount < 0)
-        {
-            throw new EngineException("The Date and Amount columns are required.") { IsInputError = true };
-        }
+        int date = Col("Date"), amount = Col("Amount"), qty = Col("Quantity"), price = Col("UnitPrice"), cat = Col("Category"),
+            region = Col("Region"), order = Col("OrderId"), ret = Col("ReturnStatus");
+        if (date < 0 || (amount < 0 && (qty < 0 || price < 0)))
+            throw new EngineException("A Date column and either Amount, or Quantity and UnitPrice, are required.") { IsInputError = true };
 
         var facts = new List<Fact>();
         foreach (var row in table.Rows)
         {
-            if (!TryDate(row.Values[date] ?? "", out var d) || !TryNumber(row.Values[amount] ?? "", out var a)) continue;
-            var q = qty >= 0 && TryNumber(row.Values[qty] ?? "", out var qv) ? qv : 1;
-            facts.Add(new Fact(d, a * q, a,
+            if (!TryDate(row.Values[date] ?? "", out var d)) continue;
+
+            // Revenue = Amount, otherwise Quantity × UnitPrice.
+            decimal revenue, unit;
+            if (amount >= 0)
+            {
+                if (!TryNumber(row.Values[amount] ?? "", out revenue)) continue;
+                unit = price >= 0 && TryNumber(row.Values[price] ?? "", out var p) ? p : revenue;
+            }
+            else
+            {
+                if (!TryNumber(row.Values[price] ?? "", out unit) || !TryNumber(row.Values[qty] ?? "", out var q)) continue;
+                revenue = unit * q;
+            }
+
+            facts.Add(new Fact(d, revenue, unit,
                 order >= 0 ? row.Values[order] : row.Id.ToString(Inv),
                 cat >= 0 && !IsMissing(row.Values[cat]) ? row.Values[cat]!.Trim() : null,
                 region >= 0 && !IsMissing(row.Values[region]) ? row.Values[region]!.Trim() : null,
                 ret >= 0 && IsTruthy(row.Values[ret])));
         }
+
         return facts;
     }
 
@@ -389,7 +413,7 @@ public class FakeEngineClient : IPythonEngineClient
     public Task<InsightsResponse> InsightsAsync(InsightsRequest request, CancellationToken ct = default)
     {
         var facts = LoadFacts(request.FileRef, request.Mapping);
-        var hasReturn = request.Mapping.ContainsValue("Return");
+        var hasReturn = request.Mapping.ContainsValue("ReturnStatus");
         var hasOrderId = request.Mapping.ContainsValue("OrderId");
         var rules = request.Rules.ToDictionary(r => r.RuleKey);
         bool Enabled(string key) => !rules.TryGetValue(key, out var r) || r.Enabled;
@@ -485,6 +509,26 @@ public class FakeEngineClient : IPythonEngineClient
                 });
             }
         }
+
+        void NotEvaluated(string key, string label, string reason)
+        {
+            if (!Enabled(key)) return;
+            response.Insights.RemoveAll(i => i.RuleKey == key);
+            response.Insights.Add(new InsightDto
+            {
+                RuleKey = key, Severity = "Info", Title = label, Evidence = "", Recommendation = "",
+                EvaluationStatus = "NotEvaluated", NotEvaluatedReason = reason,
+            });
+        }
+
+        if (!hasReturn) NotEvaluated("returns_rising", "Return rate rising", "No ReturnStatus column is mapped.");
+        else if (months.Count < 4) NotEvaluated("returns_rising", "Return rate rising", "Less than 4 months of data.");
+        if (facts.Count < 20) NotEvaluated("price_spikes", "Price spikes", "Fewer than 20 valid transactions.");
+        if (facts.Where(f => f.Category is not null).Select(f => f.Category).Distinct().Count() < 2)
+            NotEvaluated("revenue_concentration", "Revenue concentration", "Fewer than 2 categories.");
+        if (!hasOrderId && !request.OneRowPerOrder) NotEvaluated("basket_decline", "Average basket decline", "No OrderId column is mapped.");
+        else if (months.Count < 13) NotEvaluated("basket_decline", "Average basket decline", "History shorter than 13 months.");
+        if (months.Count < 6) NotEvaluated("seasonal_peak", "Seasonal peak", "Less than 6 months of data.");
 
         return Task.FromResult(response);
     }

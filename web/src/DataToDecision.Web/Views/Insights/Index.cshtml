@@ -20,6 +20,11 @@
     </div>
 </div>
 
+@if (Model.DatasetId is int staleId)
+{
+    <partial name="_StaleBanner" model="staleId" />
+}
+
 <div class="insight-counters">
     <div class="insight-counter high"><div class="small text-muted">High</div><div class="count" data-count="High">@Model.HighCount</div></div>
     <div class="insight-counter medium"><div class="small text-muted">Medium</div><div class="count" data-count="Medium">@Model.MediumCount</div></div>
@@ -60,9 +65,10 @@ else
                             <span class="small text-muted">@i.DatasetName</span>
                         }
                     </div>
-                    <span class="small text-muted">@i.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</span>
+                    <span class="small text-muted">@Fmt.Date(i.CreatedAt)</span>
                 </div>
                 <h3>@i.Title</h3>
+                @if (i.IsStale) { <div class="small text-warning-emphasis">Computed on an older version of the data.</div> }
                 <div class="insight-evidence"><span class="text-muted">Evidence:</span> @i.Evidence</div>
                 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2">
                     <div class="insight-reco"><strong>Recommended action:</strong> @i.Recommendation</div>
@@ -77,6 +83,19 @@ else
         }
         <div class="d2d-card empty-state" id="filter-empty" hidden><p class="mb-0">No insight for this filter.</p></div>
     </div>
+}
+
+@if (Model.NotEvaluated.Count > 0)
+{
+    <section class="d2d-card mt-4">
+        <div class="d2d-card-header"><h2>Not evaluated</h2><span class="small text-muted">These rules lack the data they need.</span></div>
+        <ul class="list-group list-group-flush">
+            @foreach (var rule in Model.NotEvaluated)
+            {
+                <li class="list-group-item"><strong>@rule.Title</strong> — @rule.Reason @if (Model.DatasetId is null) { <span class="small text-muted">(@rule.DatasetName)</span> }</li>
+            }
+        </ul>
+    </section>
 }
 
 @section Scripts {

@@ -43,5 +43,7 @@ public class DashboardFilterViewModel
     public string? Category { get; set; }
     public string? Region { get; set; }
 
-    public bool IsActive => From is not null || To is not null || !string.IsNullOrEmpty(Category) || !string.IsNullOrEmpty(Region);
+    /// <summary>"previousMonth" (default) or "previousYear".</summary>
+    public string? Comparison { get; set; }
+    public bool IsActive => Comparison == "previousYear" || From is not null || To is not null || !string.IsNullOrEmpty(Category) || !string.IsNullOrEmpty(Region);
 }

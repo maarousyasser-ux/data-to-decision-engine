@@ -1,3 +1,4 @@
+using DataToDecision.Web.Services.Jobs;
 using System.Security.Claims;
 using System.Text.Json;
 using DataToDecision.Web.BackgroundJobs;
@@ -25,12 +26,12 @@ public class DatasetService : IDatasetService
     private readonly AppDbContext _db;
     private readonly IFileStorageService _storage;
     private readonly IPythonEngineClient _engine;
-    private readonly IBackgroundJobQueue _jobs;
+    private readonly IProcessingJobService _jobs;
     private readonly StorageOptions _options;
     private readonly ILogger<DatasetService> _logger;
 
     public DatasetService(AppDbContext db, IFileStorageService storage, IPythonEngineClient engine,
-        IBackgroundJobQueue jobs, IOptions<StorageOptions> options, ILogger<DatasetService> logger)
+        IProcessingJobService jobs, IOptions<StorageOptions> options, ILogger<DatasetService> logger)
     {
         _db = db;
         _storage = storage;
@@ -42,23 +43,29 @@ public class DatasetService : IDatasetService
 
     public IQueryable<Dataset> QueryVisible(ClaimsPrincipal user)
     {
-        if (user.IsAdmin() || user.IsInRole(AppRoles.Decideur))
+        if (user.IsAdmin())
         {
             return _db.Datasets;
         }
+
         var userId = user.GetUserId();
-        return _db.Datasets.Where(d => d.UserId == userId);
+        // A Décideur only sees what was explicitly shared with them (RF-03).
+        return user.IsInRole(AppRoles.Decideur)
+            ? _db.Datasets.Where(d => d.Accesses.Any(a => a.UserId == userId))
+            : _db.Datasets.Where(d => d.UserId == userId);
     }
 
     public async Task<Dataset?> GetAsync(int id, ClaimsPrincipal user, DatasetAccess access, CancellationToken ct = default)
     {
         var dataset = await QueryVisible(user).FirstOrDefaultAsync(d => d.Id == id, ct);
-        if (dataset is null) return null;
-        if (access == DatasetAccess.Edit && !user.IsAdmin() && !(user.CanEdit() && dataset.UserId == user.GetUserId()))
-        {
-            return null;
-        }
-        return dataset;
+        if (dataset is null || access == DatasetAccess.Read || user.IsAdmin()) return dataset;
+
+        var userId = user.GetUserId();
+        var owner = user.CanEdit() && dataset.UserId == userId;
+        if (access == DatasetAccess.Edit) return owner ? dataset : null;
+
+        return owner || await _db.UserDatasetAccesses.AnyAsync(
+            a => a.DatasetId == id && a.UserId == userId && a.Permission == AccessPermissions.Export, ct) ? dataset : null;
     }
 
     public async Task<string?> ValidateUploadAsync(IFormFile file, CancellationToken ct = default)
@@ -121,21 +128,61 @@ public class DatasetService : IDatasetService
             Name = Path.GetFileName(file.FileName),
             RawFilePath = rawRef,
             FileSizeBytes = file.Length,
-            Status = DatasetStatuses.Uploaded,
+            Status = DatasetStatuses.AwaitingImport,
+            FileType = Path.GetExtension(file.FileName).TrimStart('.').ToUpperInvariant(),
             UploadedAt = DateTime.UtcNow,
         };
         _db.Datasets.Add(dataset);
         await _db.SaveChangesAsync(ct);
 
-        await _jobs.EnqueueAsync(new JobRequest(JobKind.Profiling, dataset.Id), ct);
         _logger.LogInformation("Dataset {DatasetId} uploaded by {UserId} ({Bytes} bytes)", dataset.Id, userId, file.Length);
         return new UploadResult(dataset, null);
+    }
+
+    public async Task<UploadResult> CreateSampleAsync(string userId, CancellationToken ct = default)
+    {
+        var source = Path.Combine(AppContext.BaseDirectory, "Data", "Samples", "sample_sales.csv");
+        if (!File.Exists(source))
+        {
+            return new UploadResult(null, "The sample dataset is not available.");
+        }
+
+        string rawRef;
+        await using (var stream = File.OpenRead(source))
+        {
+            rawRef = await _storage.SaveRawAsync(stream, ".csv", ct);
+        }
+
+        var dataset = new Dataset
+        {
+            UserId = userId,
+            Name = "Sample sales.csv",
+            RawFilePath = rawRef,
+            FileSizeBytes = new FileInfo(source).Length,
+            FileType = "CSV",
+            Encoding = "utf-8",
+            Delimiter = ",",
+            IsSample = true,
+            Status = DatasetStatuses.Profiling,
+        };
+        _db.Datasets.Add(dataset);
+        await _db.SaveChangesAsync(ct);
+        await _jobs.TryStartAsync(dataset.Id, JobKind.Profiling, ct);
+        return new UploadResult(dataset, null);
+    }
+
+    public async Task MarkStaleAsync(int datasetId, CancellationToken ct = default)
+    {
+        foreach (var k in await _db.KpiSnapshots.Where(k => k.DatasetId == datasetId).ToListAsync(ct)) k.IsStale = true;
+        foreach (var i in await _db.Insights.Where(i => i.DatasetId == datasetId).ToListAsync(ct)) i.IsStale = true;
+        await _db.SaveChangesAsync(ct);
     }
 
     public async Task DeleteAsync(Dataset dataset, CancellationToken ct = default)
     {
         var files = new List<string> { dataset.RawFilePath };
         if (dataset.CleanedFilePath is not null) files.Add(dataset.CleanedFilePath);
+        if (dataset.PreparedFilePath is not null) files.Add(dataset.PreparedFilePath);
         files.AddRange(await _db.Reports.Where(r => r.DatasetId == dataset.Id).Select(r => r.FilePath).ToListAsync(ct));
 
         _db.Datasets.Remove(dataset);
@@ -162,43 +209,70 @@ public class DatasetService : IDatasetService
     public async Task RefreshAnalyticsAsync(Dataset dataset, CancellationToken ct = default)
     {
         var mapping = await GetMappingAsync(dataset.Id, ct);
-        if (!mapping.ContainsValue(MappingRoles.Date) || !mapping.ContainsValue(MappingRoles.Amount))
+        if (!MappingRoles.HasRequired(mapping.Values))
         {
             return;
         }
 
-        var analysis = await _engine.AnalyzeAsync(new AnalyzeRequest { FileRef = dataset.WorkingFilePath, Mapping = mapping }, ct);
+        var analysis = await _engine.AnalyzeAsync(new AnalyzeRequest
+        {
+            FileRef = dataset.WorkingFilePath,
+            Mapping = mapping,
+            OneRowPerOrder = dataset.OneRowPerOrder,
+        }, ct);
+
+        var rules = await _db.RuleSettings
+            .Select(r => new RuleConfigDto { RuleKey = r.RuleKey, Threshold = r.Threshold, Enabled = r.IsEnabled })
+            .ToListAsync(ct);
+        var result = await _engine.InsightsAsync(new InsightsRequest
+        {
+            FileRef = dataset.WorkingFilePath,
+            Mapping = mapping,
+            Rules = rules,
+            OneRowPerOrder = dataset.OneRowPerOrder,
+        }, ct);
+
         _db.KpiSnapshots.RemoveRange(_db.KpiSnapshots.Where(k => k.DatasetId == dataset.Id));
         _db.KpiSnapshots.Add(new KpiSnapshot
         {
             DatasetId = dataset.Id,
             Period = analysis.CurrentPeriod ?? "",
+            PeriodStart = analysis.Monthly.FirstOrDefault()?.Period,
+            PeriodEnd = analysis.Monthly.LastOrDefault()?.Period,
             Revenue = analysis.Kpis.Revenue,
             Orders = analysis.Kpis.Orders,
             AvgBasket = analysis.Kpis.AvgBasket,
             ReturnRate = analysis.Kpis.ReturnRate,
+            CleaningVersion = dataset.CleaningVersion,
+            MappingVersion = dataset.MappingVersion,
             PayloadJson = JsonSerializer.Serialize(analysis, PythonEngineClient.Json),
         });
 
-        var rules = await _db.RuleSettings
-            .Select(r => new RuleConfigDto { RuleKey = r.RuleKey, Threshold = r.Threshold, Enabled = r.IsEnabled })
-            .ToListAsync(ct);
-        var result = await _engine.InsightsAsync(new InsightsRequest { FileRef = dataset.WorkingFilePath, Mapping = mapping, Rules = rules }, ct);
-
-        // Regenerated insights keep their "Done" status when the same finding comes back.
+        // "Done" survives: the same finding keeps its status, a finding that disappeared stays visible as outdated.
         var previous = await _db.Insights.Where(i => i.DatasetId == dataset.Id).ToListAsync(ct);
-        var done = previous.Where(i => i.Status == "Done").Select(i => (i.RuleKey, i.Title)).ToHashSet();
-        _db.Insights.RemoveRange(previous);
-        _db.Insights.AddRange(result.Insights.Select(i => new Insight
+        var done = previous.Where(i => i.Status == "Done").ToList();
+        var fresh = result.Insights.Select(i =>
         {
-            DatasetId = dataset.Id,
-            RuleKey = i.RuleKey,
-            Title = Truncate(i.Title, 200),
-            Severity = InsightSeverities.All.Contains(i.Severity) ? i.Severity : InsightSeverities.Info,
-            Evidence = Truncate(i.Evidence, 1000),
-            Recommendation = Truncate(i.Recommendation, 1000),
-            Status = done.Contains((i.RuleKey, i.Title)) ? "Done" : "Open",
-        }));
+            var before = done.FirstOrDefault(d => d.RuleKey == i.RuleKey && d.Title == i.Title);
+            return new Insight
+            {
+                DatasetId = dataset.Id,
+                RuleKey = i.RuleKey,
+                Title = Truncate(i.Title, 200),
+                Severity = InsightSeverities.All.Contains(i.Severity) ? i.Severity : InsightSeverities.Info,
+                Evidence = Truncate(i.Evidence, 1000),
+                Recommendation = Truncate(i.Recommendation, 1000),
+                EvaluationStatus = i.EvaluationStatus,
+                NotEvaluatedReason = i.NotEvaluatedReason,
+                Status = before is null ? "Open" : "Done",
+                CompletedAt = before?.CompletedAt,
+            };
+        }).ToList();
+
+        var keptDone = done.Where(d => !fresh.Any(f => f.RuleKey == d.RuleKey && f.Title == d.Title)).ToList();
+        keptDone.ForEach(d => d.IsStale = true);
+        _db.Insights.RemoveRange(previous.Except(keptDone));
+        _db.Insights.AddRange(fresh);
         await _db.SaveChangesAsync(ct);
     }
 

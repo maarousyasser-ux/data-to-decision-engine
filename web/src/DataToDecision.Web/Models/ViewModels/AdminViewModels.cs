@@ -19,6 +19,9 @@ public class AdminUsersViewModel
 
     /// <summary>The Admin cannot change their own role or disable themselves.</summary>
     public string? CurrentUserId { get; set; }
+    public string? Search { get; set; }
+    public string? RoleFilter { get; set; }
+    public string? StatusFilter { get; set; }
 }
 
 public class AdminUserRowViewModel
@@ -30,6 +33,8 @@ public class AdminUserRowViewModel
     public DateTime CreatedAt { get; set; }
     public int DatasetCount { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool EmailConfirmed { get; set; }
+    public DateTime? LastLoginAt { get; set; }
 }
 
 public class AdminRulesViewModel
@@ -51,3 +56,6 @@ public class RuleSettingRowViewModel
     public string Severity { get; set; } = InsightSeverities.Info;
     public bool IsEnabled { get; set; } = true;
 }
+
+public record AdminJobRow(int Id, int DatasetId, string DatasetName, string Owner, string JobType, string Status,
+    DateTime CreatedAt, DateTime? StartedAt, DateTime? FinishedAt, string? Error, string CorrelationId);

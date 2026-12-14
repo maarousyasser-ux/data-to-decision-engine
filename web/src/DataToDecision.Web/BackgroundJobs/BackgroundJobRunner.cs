@@ -1,3 +1,5 @@
+using DataToDecision.Web.Infrastructure;
+using DataToDecision.Web.Models.Entities;
 using DataToDecision.Web.Data;
 using DataToDecision.Web.Models.ViewModels;
 using Microsoft.EntityFrameworkCore;
@@ -29,25 +31,50 @@ public class BackgroundJobRunner : BackgroundService
             async (job, ct) =>
             {
                 using var scope = _scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var record = await db.ProcessingJobs.FindAsync(new object[] { job.JobId }, ct);
+                if (record is null) return; // dataset deleted while the job was waiting
+
+                Correlation.Id = record.CorrelationId;
+                using var log = _logger.BeginScope("CorrelationId:{CorrelationId}", record.CorrelationId);
+                string? error = null;
                 try
                 {
-                    switch (job.Kind)
+                    record.Status = JobStatuses.Running;
+                    record.StartedAt = DateTime.UtcNow;
+                    record.ProgressPct = 10;
+                    await db.SaveChangesAsync(ct);
+
+                    var sp = scope.ServiceProvider;
+                    error = job.Kind switch
                     {
-                        case JobKind.Profiling:
-                            await scope.ServiceProvider.GetRequiredService<ProfilingJob>().RunAsync(job.DatasetId, ct);
-                            break;
-                        case JobKind.Cleaning:
-                            await scope.ServiceProvider.GetRequiredService<CleaningJob>().RunAsync(job.DatasetId, ct);
-                            break;
-                    }
+                        JobKind.Profiling => await sp.GetRequiredService<ProfilingJob>().RunAsync(job.DatasetId, ct),
+                        JobKind.Cleaning => await sp.GetRequiredService<CleaningJob>().RunAsync(job.DatasetId, ct),
+                        _ => await sp.GetRequiredService<AnalysisJob>().RunAsync(job.DatasetId, ct),
+                    };
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
-                    // Shutdown: the dataset keeps its busy status and is queued again at the next start.
+                    return; // Shutdown: the job stays active and is queued again at the next start.
                 }
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "{Kind} job failed for dataset {DatasetId}", job.Kind, job.DatasetId);
+                    error = "Unexpected error while processing the file.";
+                }
+
+                try
+                {
+                    record.Status = error is null ? JobStatuses.Succeeded : JobStatuses.Failed;
+                    record.ProgressPct = 100;
+                    record.FinishedAt = DateTime.UtcNow;
+                    record.ErrorCode = error is null ? null : $"{job.Kind}Failed";
+                    record.ErrorMessage = error is { Length: > 500 } ? error[..500] : error;
+                    await db.SaveChangesAsync(ct);
+                }
+                catch (DbUpdateException ex)
+                {
+                    _logger.LogWarning(ex, "Could not close job {JobId}", job.JobId);
                 }
             });
     }
@@ -58,18 +85,19 @@ public class BackgroundJobRunner : BackgroundService
         {
             using var scope = _scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var busy = await db.Datasets
-                .Where(d => d.Status == DatasetStatuses.Uploaded || d.Status == DatasetStatuses.Profiling || d.Status == DatasetStatuses.Cleaning)
-                .Select(d => new { d.Id, d.Status })
+            var active = await db.ProcessingJobs
+                .Where(j => j.Status == JobStatuses.Queued || j.Status == JobStatuses.Running)
                 .ToListAsync(ct);
-            foreach (var d in busy)
+
+            foreach (var j in active)
             {
-                var kind = d.Status == DatasetStatuses.Cleaning ? JobKind.Cleaning : JobKind.Profiling;
-                await _queue.EnqueueAsync(new JobRequest(kind, d.Id), ct);
+                if (Enum.TryParse<JobKind>(j.JobType, out var kind))
+                    await _queue.EnqueueAsync(new JobRequest(kind, j.DatasetId, j.Id), ct);
             }
-            if (busy.Count > 0)
+
+            if (active.Count > 0)
             {
-                _logger.LogInformation("Re-queued {Count} interrupted job(s)", busy.Count);
+                _logger.LogInformation("Re-queued {Count} interrupted job(s)", active.Count);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

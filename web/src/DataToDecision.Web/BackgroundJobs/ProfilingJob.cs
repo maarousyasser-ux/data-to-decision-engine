@@ -1,3 +1,4 @@
+using DataToDecision.Web.Services.Storage;
 using System.Text.Json;
 using DataToDecision.Web.Data;
 using DataToDecision.Web.Models.Dto;
@@ -14,23 +15,27 @@ public class ProfilingJob
     private readonly AppDbContext _db;
     private readonly IPythonEngineClient _engine;
     private readonly JobProgressTracker _progress;
+    private readonly IFileStorageService _storage;
     private readonly ILogger<ProfilingJob> _logger;
 
-    public ProfilingJob(AppDbContext db, IPythonEngineClient engine, JobProgressTracker progress, ILogger<ProfilingJob> logger)
+    public ProfilingJob(AppDbContext db, IPythonEngineClient engine, JobProgressTracker progress, ILogger<ProfilingJob> logger,
+        IFileStorageService storage)
     {
         _db = db;
         _engine = engine;
         _progress = progress;
         _logger = logger;
+        _storage = storage;
     }
 
-    public async Task RunAsync(int datasetId, CancellationToken ct)
+    /// <returns>The user message when the job failed, null on success.</returns>
+    public async Task<string?> RunAsync(int datasetId, CancellationToken ct)
     {
         var dataset = await _db.Datasets
             .Include(d => d.ColumnProfiles)
             .Include(d => d.ProfileSummary)
             .FirstOrDefaultAsync(d => d.Id == datasetId, ct);
-        if (dataset is null) return;
+        if (dataset is null) return null;
 
         dataset.Status = DatasetStatuses.Profiling;
         dataset.ErrorMessage = null;
@@ -45,7 +50,7 @@ public class ProfilingJob
         ProfileResponse profile;
         try
         {
-            profile = await _engine.ProfileAsync(new ProfileRequest(dataset.RawFilePath, overrides.Count > 0 ? overrides : null), ct);
+            profile = await _engine.ProfileAsync(new ProfileRequest(dataset.SourceFilePath, overrides.Count > 0 ? overrides : null), ct);
         }
         catch (EngineException ex)
         {
@@ -54,7 +59,7 @@ public class ProfilingJob
             dataset.ErrorMessage = ex.Message.Length > 500 ? ex.Message[..500] : ex.Message;
             await _db.SaveChangesAsync(ct);
             _progress.Clear(datasetId);
-            return;
+            return ex.Message;
         }
         _progress.Set(datasetId, 80);
 
@@ -70,6 +75,7 @@ public class ProfilingJob
             FormatIssues = profile.FormatIssues,
             QualityScore = profile.QualityScore,
         };
+        var stats = ReadStatistics(dataset.SourceFilePath, profile.Columns);
         var position = 0;
         foreach (var c in profile.Columns)
         {
@@ -84,6 +90,8 @@ public class ProfilingJob
                 IssueDetail = c.IssueDetail,
                 SuggestedFix = c.SuggestedFix,
                 SuggestedStrategy = c.SuggestedStrategy,
+                DistinctCount = stats.GetValueOrDefault(c.Name)?.Distinct ?? 0,
+                StatisticsJson = JsonSerializer.Serialize(stats.GetValueOrDefault(c.Name)),
                 SampleValuesJson = JsonSerializer.Serialize(c.SampleValues.Take(5)),
             });
         }
@@ -97,7 +105,24 @@ public class ProfilingJob
         if (dataset.ColumnSignature.Length > 2000) dataset.ColumnSignature = dataset.ColumnSignature[..2000];
 
         await _db.SaveChangesAsync(ct);
+        dataset.LastActivityAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
         _progress.Clear(datasetId);
         _logger.LogInformation("Dataset {DatasetId} profiled: {Rows} rows, score {Score}", datasetId, profile.RowCount, profile.QualityScore);
+        return null;
+    }
+
+    private Dictionary<string, ColumnStatistics> ReadStatistics(string fileRef, List<ColumnProfileDto> columns)
+    {
+        try
+        {
+            using var stream = _storage.OpenRead(fileRef);
+            return ColumnStatistics.Compute(TabularFile.Read(stream, fileRef), columns);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Descriptive statistics not available for {FileRef}", fileRef);
+            return new();
+        }
     }
 }

@@ -13,4 +13,6 @@ public class RuleSetting
     public string? Unit { get; set; }
     public string Severity { get; set; } = "Info";
     public bool IsEnabled { get; set; } = true;
+    public string? UpdatedBy { get; set; }
+    public DateTime? UpdatedAt { get; set; }
 }

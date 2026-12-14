@@ -28,4 +28,7 @@ public class ReportRowViewModel
     public DateTime GeneratedAt { get; set; }
     public long? FileSizeBytes { get; set; }
     public string? GeneratedBy { get; set; }
+    public int CleaningVersion { get; set; }
+    public int MappingVersion { get; set; }
+    public bool IsOutdated { get; set; }
 }

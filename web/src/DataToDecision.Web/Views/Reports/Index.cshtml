@@ -76,6 +76,7 @@
                         <th scope="col">Format</th>
                         <th scope="col">Generated</th>
                         <th scope="col">By</th>
+                        <th scope="col">Data version</th>
                         <th scope="col" class="num">Size</th>
                         <th scope="col" class="text-end">Download</th>
                     </tr>
@@ -86,8 +87,11 @@
                         <tr>
                             <td class="fw-semibold">@r.DatasetName</td>
                             <td><span class="d2d-badge @(r.Format == "PDF" ? "badge-primary" : "badge-neutral")">@r.Format</span></td>
-                            <td class="text-muted small text-nowrap">@r.GeneratedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td>
+                            <td class="text-muted small text-nowrap">@Fmt.DateTime(r.GeneratedAt)</td>
                             <td class="text-muted small">@(r.GeneratedBy ?? "—")</td>
+                            <td class="small">cleaning v@(r.CleaningVersion), mapping v@(r.MappingVersion)
+                                @if (r.IsOutdated) { <span class="d2d-badge badge-medium ms-1">old version</span> }
+                            </td>
                             <td class="num">@Size(r.FileSizeBytes)</td>
                             <td class="text-end">
                                 <a class="btn btn-sm btn-outline-primary" asp-controller="Reports" asp-action="Download" asp-route-id="@r.Id">Download</a>

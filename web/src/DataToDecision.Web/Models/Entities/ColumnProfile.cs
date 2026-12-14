@@ -27,5 +27,7 @@ public class ColumnProfile
     public string? SuggestedStrategy { get; set; }
 
     /// <summary>A few example values, JSON array (shown on the mapping screen).</summary>
+    public int DistinctCount { get; set; }
+    public string StatisticsJson { get; set; } = "{}";
     public string SampleValuesJson { get; set; } = "[]";
 }

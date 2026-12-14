@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DataToDecision.Web.Data;
 
-public class AppDbContext : IdentityDbContext<AppUser>
+public class AppDbContext : IdentityDbContext<ApplicationUser>
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
     {
@@ -20,14 +20,19 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<Report> Reports => Set<Report>();
     public DbSet<RuleSetting> RuleSettings => Set<RuleSetting>();
 
+    public DbSet<ProcessingJob> ProcessingJobs => Set<ProcessingJob>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<UserDatasetAccess> UserDatasetAccesses => Set<UserDatasetAccess>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
         builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 
-        builder.Entity<AppUser>(e =>
+        builder.Entity<ApplicationUser>(e =>
         {
-            e.Property(u => u.FullName).HasMaxLength(100).IsRequired();
+            e.Property(u => u.FirstName).HasMaxLength(50).IsRequired();
+            e.Property(u => u.LastName).HasMaxLength(50).IsRequired();
         });
 
         builder.Entity<RuleSetting>(e =>
@@ -41,11 +46,11 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.Property(r => r.Threshold).HasPrecision(18, 4);
         });
 
-        // Dates are stored in UTC; SQL Server returns them without kind, the views call ToLocalTime().
+        // Dates are stored in UTC; the database may return them without kind, the views call ToLocalTime().
         var utc = new Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<DateTime, DateTime>(
             v => v.Kind == DateTimeKind.Utc ? v : v.ToUniversalTime(),
             v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
-        foreach (var property in builder.Model.GetEntityTypes().SelectMany(t => t.GetProperties()).Where(p => p.ClrType == typeof(DateTime)))
+        foreach (var property in builder.Model.GetEntityTypes().SelectMany(t => t.GetProperties()).Where(p => p.ClrType == typeof(DateTime) || p.ClrType == typeof(DateTime?)))
         {
             property.SetValueConverter(utc);
         }

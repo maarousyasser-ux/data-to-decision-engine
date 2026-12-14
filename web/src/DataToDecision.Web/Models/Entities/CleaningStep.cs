@@ -21,5 +21,6 @@ public class CleaningStep
 
     public int AffectedRows { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public string? CreatedBy { get; set; }
     public bool IsActive { get; set; } = true;
 }

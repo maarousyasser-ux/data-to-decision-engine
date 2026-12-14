@@ -1,3 +1,4 @@
+using DataToDecision.Web.Services.Jobs;
 using DataToDecision.Web.BackgroundJobs;
 using DataToDecision.Web.Data;
 using DataToDecision.Web.Extensions;
@@ -13,9 +14,9 @@ public class ProfilingController : Controller
 {
     private readonly AppDbContext _db;
     private readonly IDatasetService _datasets;
-    private readonly IBackgroundJobQueue _jobs;
+    private readonly IProcessingJobService _jobs;
 
-    public ProfilingController(AppDbContext db, IDatasetService datasets, IBackgroundJobQueue jobs)
+    public ProfilingController(AppDbContext db, IDatasetService datasets, IProcessingJobService jobs)
     {
         _db = db;
         _datasets = datasets;
@@ -27,6 +28,7 @@ public class ProfilingController : Controller
     {
         var dataset = await _datasets.GetAsync(id, User, DatasetAccess.Read, ct);
         if (dataset is null) return NotFound();
+        if (dataset.Status == DatasetStatuses.AwaitingImport) return RedirectToAction("Preview", "Datasets", new { id });
 
         var model = new ProfilingViewModel
         {
@@ -59,6 +61,8 @@ public class ProfilingController : Controller
                     IssueType = c.IssueType,
                     IssueDetail = c.IssueDetail,
                     SuggestedFix = c.SuggestedFix,
+                    DistinctCount = c.DistinctCount,
+                    StatisticsJson = c.StatisticsJson,
                 })
                 .ToListAsync(ct);
         }
@@ -93,11 +97,17 @@ public class ProfilingController : Controller
         if (column is null) return NotFound();
         if (column.DetectedType == type) return RedirectToAction(nameof(Report), new { id = datasetId });
 
+        if (await _jobs.HasActiveJobAsync(datasetId, ct))
+        {
+            TempData["Error"] = ProcessingJobService.BusyMessage;
+            return RedirectToAction(nameof(Report), new { id = datasetId });
+        }
+
         column.DetectedType = type;
         column.TypeOverridden = true;
         dataset.Status = DatasetStatuses.Profiling;
         await _db.SaveChangesAsync(ct);
-        await _jobs.EnqueueAsync(new JobRequest(JobKind.Profiling, datasetId), ct);
+        await _jobs.TryStartAsync(datasetId, JobKind.Profiling, ct);
 
         TempData["Success"] = $"“{columnName}” is now treated as {type}. The profile is being recomputed.";
         return RedirectToAction(nameof(Report), new { id = datasetId });

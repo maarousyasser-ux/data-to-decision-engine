@@ -3,7 +3,7 @@ title DataToDecision — Diagramme de classes (modèle de données, CDC §5)
 hide empty methods
 skinparam classAttributeIconSize 0
 
-class AppUser {
+class ApplicationUser {
   +Id : string
   +Email : string
   +PasswordHash : string
@@ -110,7 +110,7 @@ class RuleSetting {
   +IsEnabled : bool
 }
 
-AppUser "1" -- "0..*" Dataset : possède >
+ApplicationUser "1" -- "0..*" Dataset : possède >
 Dataset "1" *-- "0..1" ProfileSummary
 Dataset "1" *-- "0..*" ColumnProfile
 Dataset "1" *-- "0..*" CleaningStep : journal ordonné >
@@ -127,4 +127,11 @@ note right of CleaningStep
   reconstruit depuis RawFilePath en
   rejouant les étapes actives par Order.
 end note
+' V3 additions
+class ProcessingJob { DatasetId; JobType; Status; ProgressPct; CorrelationId }
+class AuditLog { UserId; Action; EntityType; EntityId; Timestamp }
+class UserDatasetAccess { UserId; DatasetId; Permission; GrantedBy; GrantedAt }
+Dataset "1" *-- "*" ProcessingJob
+Dataset "1" *-- "*" UserDatasetAccess
+note right of Dataset : Encoding, Delimiter, SheetName, HeaderRow\nCleaningVersion, MappingVersion, IsSample
 @enduml

@@ -1,0 +1,41 @@
+@model VerifyEmailViewModel
+@{
+    ViewData["Title"] = "Verify your email";
+    Layout = "_AuthLayout";
+}
+
+@if (Model.State == "confirmed")
+{
+    <h1>Email verified</h1>
+    <p class="text-muted">Your account is active.</p>
+    <a class="btn btn-primary w-100" asp-action="Login">Sign in</a>
+}
+else if (Model.State == "already")
+{
+    <h1>Already verified</h1>
+    <p class="text-muted">This address has already been verified.</p>
+    <a class="btn btn-primary w-100" asp-action="Login">Sign in</a>
+}
+else
+{
+    <h1>@(Model.State == "invalid" ? "Link not valid" : "Check your inbox")</h1>
+    <p class="text-muted">
+        @if (Model.State == "invalid") { <text>This link is invalid or has expired. Ask for a new one.</text> }
+        else { <text>We sent a verification link@(string.IsNullOrEmpty(Model.Email) ? "" : " to " + Model.Email). It is valid for 2 hours.</text> }
+    </p>
+    @if (Model.DevelopmentLink is not null)
+    {
+        <div class="alert alert-info small">Development mode, no mail server: <a href="@Model.DevelopmentLink">open the verification link</a>.</div>
+    }
+    <form asp-action="ResendConfirmation" method="post">
+        <label class="form-label" for="email">Email</label>
+        <input class="form-control mb-3" type="email" id="email" name="email" value="@Model.Email" required />
+        <button type="submit" class="btn btn-outline-primary w-100">Send the link again</button>
+    </form>
+}
+<p class="text-center mt-4 mb-0"><a asp-action="Login">Back to sign in</a></p>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/site.js" asp-append-version="true"></script>
+}

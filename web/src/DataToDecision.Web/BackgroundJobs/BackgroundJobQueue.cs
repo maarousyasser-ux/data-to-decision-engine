@@ -7,9 +7,10 @@ public enum JobKind
 {
     Profiling,
     Cleaning,
+    Analysis,
 }
 
-public record JobRequest(JobKind Kind, int DatasetId);
+public record JobRequest(JobKind Kind, int DatasetId, int JobId);
 
 /// <summary>In-memory queue of long treatments. The status of each dataset is persisted in the database,
 /// so jobs interrupted by a restart are queued again at startup (see BackgroundJobRunner).</summary>

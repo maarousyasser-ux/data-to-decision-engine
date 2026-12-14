@@ -158,7 +158,7 @@ public static class TabularFile
         return candidates.OrderByDescending(c => firstLine.Count(ch => ch == c)).First();
     }
 
-    private static List<List<string?>> ParseCsv(string text, char delimiter)
+    internal static List<List<string?>> ParseCsv(string text, char delimiter)
     {
         var records = new List<List<string?>>();
         var record = new List<string?>();

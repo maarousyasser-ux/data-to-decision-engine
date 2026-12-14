@@ -43,10 +43,11 @@ public class CleaningJob
         })
         .ToList();
 
-    public async Task RunAsync(int datasetId, CancellationToken ct)
+    /// <returns>The user message when the job failed, null on success.</returns>
+    public async Task<string?> RunAsync(int datasetId, CancellationToken ct)
     {
         var dataset = await _db.Datasets.Include(d => d.CleaningSteps).FirstOrDefaultAsync(d => d.Id == datasetId, ct);
-        if (dataset is null) return;
+        if (dataset is null) return null;
 
         var previousStatus = dataset.CleanedFilePath is null ? DatasetStatuses.NeedsCleaning : DatasetStatuses.Cleaned;
         dataset.Status = DatasetStatuses.Cleaning;
@@ -60,7 +61,7 @@ public class CleaningJob
         {
             result = await _engine.ApplyCleanAsync(new CleanApplyRequest
             {
-                FileRef = dataset.RawFilePath,
+                FileRef = dataset.SourceFilePath,
                 OutputRef = outputRef,
                 Steps = ToDto(dataset.CleaningSteps),
             }, ct);
@@ -72,7 +73,7 @@ public class CleaningJob
             dataset.ErrorMessage = "Applying the steps failed: " + ex.Message;
             await _db.SaveChangesAsync(ct);
             _progress.Clear(datasetId);
-            return;
+            return dataset.ErrorMessage;
         }
         _progress.Set(datasetId, 75);
 
@@ -95,17 +96,13 @@ public class CleaningJob
             catch (IOException ex) { _logger.LogWarning(ex, "Could not delete old cleaned file {FileRef}", oldCleaned); }
         }
 
-        // KPI and insights built on the previous cleaned file are now stale.
-        try
-        {
-            await _datasets.RefreshAnalyticsAsync(dataset, ct);
-        }
-        catch (EngineException ex)
-        {
-            _logger.LogWarning(ex, "Analytics refresh failed after cleaning dataset {DatasetId}", datasetId);
-        }
+        // KPI and insights built on the previous data are now stale until "Recalculate" (RF-54, RF-55).
+        dataset.CleaningVersion++;
+        dataset.LastActivityAt = DateTime.UtcNow;
+        await _datasets.MarkStaleAsync(dataset.Id, ct);
 
         _progress.Clear(datasetId);
         _logger.LogInformation("Dataset {DatasetId} cleaned: score {Score}", datasetId, result.QualityScore);
+        return null;
     }
 }

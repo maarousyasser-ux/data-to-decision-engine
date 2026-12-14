@@ -135,7 +135,7 @@ else if (Model.Status == DatasetStatuses.Cleaned)
                                 <div class="step-meta">
                                     @s.AffectedRows.ToString("N0") row(s) affected
                                     @if (!string.IsNullOrEmpty(s.Parameters)) { <span> · @s.Parameters</span> }
-                                    · @s.CreatedAt.ToLocalTime().ToString("dd MMM, HH:mm")
+                                    · @Fmt.DateTime(s.CreatedAt)@(string.IsNullOrEmpty(s.Author) ? "" : " · " + s.Author)
                                     @if (!s.IsActive) { <span> · <strong>undone</strong></span> }
                                 </div>
                             </div>

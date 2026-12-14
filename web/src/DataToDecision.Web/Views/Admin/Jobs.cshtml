@@ -1,0 +1,27 @@
+@model List<AdminJobRow>
+@using DataToDecision.Web.Infrastructure
+@{ ViewData["Title"] = "Processing jobs"; }
+<div class="page-header"><div><h1>Processing jobs</h1><p class="subtitle">Last 100 treatments: state, start, duration, error.</p></div></div>
+<section class="d2d-card">
+    <div class="table-responsive">
+        <table class="table d2d-table">
+            <thead><tr><th>Dataset</th><th>Owner</th><th>Job</th><th>Status</th><th>Started</th><th class="num">Duration</th><th>Error</th><th>Correlation id</th></tr></thead>
+            <tbody>
+                @foreach (var j in Model)
+                {
+                    <tr>
+                        <td class="fw-semibold"><a asp-controller="Datasets" asp-action="Details" asp-route-id="@j.DatasetId">@j.DatasetName</a></td>
+                        <td class="small text-muted">@j.Owner</td>
+                        <td>@j.JobType</td>
+                        <td><span class="d2d-badge @(j.Status == "Failed" ? "badge-high" : j.Status == "Succeeded" ? "badge-good" : "badge-primary")">@j.Status</span></td>
+                        <td class="small text-nowrap">@(j.StartedAt is { } s ? Fmt.DateTime(s) : "—")</td>
+                        <td class="num">@(j.StartedAt is { } a && j.FinishedAt is { } b ? Fmt.Number((decimal)(b - a).TotalSeconds, 1) + " s" : "—")</td>
+                        <td class="small text-danger">@j.Error</td>
+                        <td class="small text-muted"><code>@j.CorrelationId</code></td>
+                    </tr>
+                }
+                @if (Model.Count == 0) { <tr><td colspan="8" class="text-muted">No job yet.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</section>

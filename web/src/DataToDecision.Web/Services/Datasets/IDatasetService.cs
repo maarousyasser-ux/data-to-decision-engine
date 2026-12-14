@@ -10,6 +10,8 @@ public enum DatasetAccess
 
     /// <summary>Modify: owner (Analyste) or Admin.</summary>
     Edit,
+    /// <summary>Download a report or the cleaned data.</summary>
+    Export,
 }
 
 public record UploadResult(Dataset? Dataset, string? Error)
@@ -36,6 +38,11 @@ public interface IDatasetService
     Task DeleteAsync(Dataset dataset, CancellationToken ct = default);
 
     /// <summary>Calls /analyze and /insights with the saved mapping; stores the KpiSnapshot and the insights.</summary>
+    Task<UploadResult> CreateSampleAsync(string userId, CancellationToken ct = default);
+
+    /// <summary>Marks KPI and insights as computed on an older version (RF-55).</summary>
+    Task MarkStaleAsync(int datasetId, CancellationToken ct = default);
+
     Task RefreshAnalyticsAsync(Dataset dataset, CancellationToken ct = default);
 
     /// <summary>{ columnName: role } of the saved mapping, Ignore excluded.</summary>

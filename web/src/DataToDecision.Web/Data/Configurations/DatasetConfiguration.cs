@@ -15,6 +15,13 @@ public class DatasetConfiguration : IEntityTypeConfiguration<Dataset>
         e.Property(d => d.Status).HasMaxLength(20).IsRequired();
         e.Property(d => d.ErrorMessage).HasMaxLength(500);
         e.Property(d => d.ColumnSignature).HasMaxLength(2000);
+        e.Property(d => d.FileType).HasMaxLength(10);
+        e.Property(d => d.Encoding).HasMaxLength(20);
+        e.Property(d => d.Delimiter).HasMaxLength(2);
+        e.Property(d => d.SheetName).HasMaxLength(100);
+        e.Property(d => d.PreparedFilePath).HasMaxLength(260);
+        e.HasMany(d => d.Jobs).WithOne(j => j.Dataset).HasForeignKey(j => j.DatasetId).OnDelete(DeleteBehavior.Cascade);
+        e.HasMany(d => d.Accesses).WithOne(a => a.Dataset).HasForeignKey(a => a.DatasetId).OnDelete(DeleteBehavior.Cascade);
         e.HasIndex(d => new { d.UserId, d.UploadedAt });
 
         e.HasOne(d => d.User).WithMany(u => u.Datasets).HasForeignKey(d => d.UserId).OnDelete(DeleteBehavior.Cascade);
@@ -102,7 +109,45 @@ public class ReportConfiguration : IEntityTypeConfiguration<Report>
     {
         e.Property(r => r.Format).HasMaxLength(10);
         e.Property(r => r.FilePath).HasMaxLength(260).IsRequired();
-        // SQL Server refuses two cascade paths to Report (User→Dataset→Report and User→Report).
-        e.HasOne(r => r.GeneratedBy).WithMany().HasForeignKey(r => r.GeneratedByUserId).OnDelete(DeleteBehavior.NoAction);
+        // The report stays in the history if its author account is removed.
+        e.HasOne(r => r.GeneratedBy).WithMany().HasForeignKey(r => r.GeneratedByUserId).OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+public class ProcessingJobConfiguration : IEntityTypeConfiguration<ProcessingJob>
+{
+    public void Configure(EntityTypeBuilder<ProcessingJob> e)
+    {
+        e.Property(j => j.JobType).HasMaxLength(20);
+        e.Property(j => j.Status).HasMaxLength(10);
+        e.Property(j => j.ErrorCode).HasMaxLength(40);
+        e.Property(j => j.ErrorMessage).HasMaxLength(500);
+        e.Property(j => j.CorrelationId).HasMaxLength(40);
+        // One active job per dataset, enforced by the database too (RF-64).
+        e.HasIndex(j => j.DatasetId).IsUnique().HasFilter("\"Status\" IN ('Queued', 'Running')");
+        e.HasIndex(j => j.CreatedAt);
+    }
+}
+
+public class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
+{
+    public void Configure(EntityTypeBuilder<AuditLog> e)
+    {
+        e.Property(a => a.Action).HasMaxLength(50).IsRequired();
+        e.Property(a => a.EntityType).HasMaxLength(30);
+        e.Property(a => a.EntityId).HasMaxLength(60);
+        e.Property(a => a.UserEmail).HasMaxLength(256);
+        e.Property(a => a.MetadataJson).HasMaxLength(1000);
+        e.HasIndex(a => a.Timestamp);
+    }
+}
+
+public class UserDatasetAccessConfiguration : IEntityTypeConfiguration<UserDatasetAccess>
+{
+    public void Configure(EntityTypeBuilder<UserDatasetAccess> e)
+    {
+        e.Property(a => a.Permission).HasMaxLength(10);
+        e.HasOne(a => a.User).WithMany().HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
+        e.HasIndex(a => new { a.UserId, a.DatasetId }).IsUnique();
     }
 }

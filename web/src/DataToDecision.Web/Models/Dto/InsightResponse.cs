@@ -6,6 +6,7 @@ public class InsightsRequest
     public string FileRef { get; set; } = string.Empty;
     public Dictionary<string, string> Mapping { get; set; } = new();
     public List<RuleConfigDto> Rules { get; set; } = new();
+    public bool OneRowPerOrder { get; set; }
 }
 
 public class RuleConfigDto
@@ -29,4 +30,6 @@ public class InsightDto
     public string Severity { get; set; } = "Info";
     public string Evidence { get; set; } = string.Empty;
     public string Recommendation { get; set; } = string.Empty;
+    public string EvaluationStatus { get; set; } = "Evaluated";
+    public string? NotEvaluatedReason { get; set; }
 }

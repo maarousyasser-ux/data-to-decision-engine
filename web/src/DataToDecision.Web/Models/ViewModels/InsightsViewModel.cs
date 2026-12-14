@@ -21,6 +21,7 @@ public class InsightsViewModel
     public bool CanMarkDone { get; set; } = true;
 
     public List<InsightItemViewModel> Insights { get; set; } = new();
+    public List<NotEvaluatedRule> NotEvaluated { get; set; } = new();
 
     public int HighCount => Insights.Count(i => i.Severity == InsightSeverities.High && !i.IsDone);
     public int MediumCount => Insights.Count(i => i.Severity == InsightSeverities.Medium && !i.IsDone);
@@ -39,8 +40,11 @@ public class InsightItemViewModel
 
     /// <summary>Open | Done.</summary>
     public string Status { get; set; } = "Open";
+    public bool IsStale { get; set; }
     public DateTime CreatedAt { get; set; }
     public string? DatasetName { get; set; }
 
     public bool IsDone => Status == "Done";
 }
+
+public record NotEvaluatedRule(string Title, string Reason, string? DatasetName);

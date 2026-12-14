@@ -56,12 +56,12 @@ public static class DbSeeder
         }
         await db.SaveChangesAsync();
 
-        var users = sp.GetRequiredService<UserManager<AppUser>>();
+        var users = sp.GetRequiredService<UserManager<ApplicationUser>>();
         var adminEmail = configuration["Seed:AdminEmail"];
         var adminPassword = configuration["Seed:AdminPassword"];
         if (!string.IsNullOrEmpty(adminEmail) && !string.IsNullOrEmpty(adminPassword))
         {
-            await EnsureUserAsync(users, adminEmail, adminPassword, "Administrator", AppRoles.Admin, logger);
+            await EnsureUserAsync(users, adminEmail, adminPassword, "Admin", "Principal", AppRoles.Admin, logger);
         }
         else
         {
@@ -70,17 +70,17 @@ public static class DbSeeder
 
         if (isDevelopment)
         {
-            const string demoPassword = "Demo1234";
-            await EnsureUserAsync(users, "analyste@d2d.local", demoPassword, "Analyste Demo", AppRoles.Analyste, logger);
-            await EnsureUserAsync(users, "analyste2@d2d.local", demoPassword, "Second Analyste", AppRoles.Analyste, logger);
-            await EnsureUserAsync(users, "decideur@d2d.local", demoPassword, "Décideur Demo", AppRoles.Decideur, logger);
+            const string demoPassword = "Demo-Password-2026";
+            await EnsureUserAsync(users, "analyste@d2d.local", demoPassword, "Analyste", "Demo", AppRoles.Analyste, logger);
+            await EnsureUserAsync(users, "analyste2@d2d.local", demoPassword, "Second", "Analyste", AppRoles.Analyste, logger);
+            await EnsureUserAsync(users, "decideur@d2d.local", demoPassword, "Décideur", "Demo", AppRoles.Decideur, logger);
         }
     }
 
-    private static async Task EnsureUserAsync(UserManager<AppUser> users, string email, string password, string fullName, string role, ILogger logger)
+    private static async Task EnsureUserAsync(UserManager<ApplicationUser> users, string email, string password, string firstName, string lastName, string role, ILogger logger)
     {
         if (await users.FindByEmailAsync(email) is not null) return;
-        var user = new AppUser { UserName = email, Email = email, EmailConfirmed = true, FullName = fullName };
+        var user = new ApplicationUser { UserName = email, Email = email, EmailConfirmed = true, FirstName = firstName, LastName = lastName };
         var result = await users.CreateAsync(user, password);
         if (!result.Succeeded)
         {

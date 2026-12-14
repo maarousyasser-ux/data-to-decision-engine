@@ -1,0 +1,63 @@
+@model ImportPreviewViewModel
+@using DataToDecision.Web.Services.Import
+@{
+    ViewData["Title"] = "Check the import";
+    var settings = Model.Preview.Settings;
+    var table = Model.Preview.Table;
+    var isCsv = Model.FileType == "CSV";
+}
+<div class="page-header"><div>
+    <h1>Check the import</h1>
+    <p class="subtitle">@Model.DatasetName — detected settings and the first 20 rows. Correct them if accents or columns look wrong.</p>
+</div></div>
+
+<form method="get" asp-action="Preview" asp-route-id="@Model.DatasetId" class="d2d-card d2d-card-body mb-3 filter-bar">
+    @if (isCsv)
+    {
+        <div><label class="form-label small mb-1" for="encoding">Encoding</label>
+            <select class="form-select form-select-sm" id="encoding" name="encoding" data-autosubmit>
+                @foreach (var e in ImportService.Encodings) { <option value="@e" selected="@(e == settings.Encoding)">@e</option> }
+            </select></div>
+        <div><label class="form-label small mb-1" for="delimiter">Separator</label>
+            <select class="form-select form-select-sm" id="delimiter" name="delimiter" data-autosubmit>
+                @foreach (var (value, label) in ImportService.Delimiters)
+                {
+                    <option value="@(value == "\t" ? "tab" : value)" selected="@(value == settings.Delimiter)">@label</option>
+                }
+            </select></div>
+    }
+    else
+    {
+        <div><label class="form-label small mb-1" for="sheetName">Sheet</label>
+            <select class="form-select form-select-sm" id="sheetName" name="sheetName" data-autosubmit>
+                @foreach (var n in Model.Preview.Sheets) { <option value="@n" selected="@(n == settings.SheetName)">@n</option> }
+            </select></div>
+    }
+    <div><label class="form-label small mb-1" for="headerRow">Header row</label>
+        <input class="form-control form-control-sm" style="width: 6rem" type="number" min="1" id="headerRow" name="headerRow" value="@settings.HeaderRow" /></div>
+    <div><button type="submit" class="btn btn-sm btn-outline-primary">Refresh preview</button></div>
+</form>
+
+<section class="d2d-card mb-3">
+    <div class="d2d-card-header"><h2>@table.Headers.Count columns · @Fmt.Int(table.Rows.Count) rows</h2><span class="small text-muted">Empty and total lines are ignored.</span></div>
+    <div class="table-responsive">
+        <table class="table d2d-table">
+            <thead><tr>@foreach (var h in table.Headers) { <th scope="col">@h</th> }</tr></thead>
+            <tbody>
+                @foreach (var row in table.Rows.Take(20))
+                {
+                    <tr>@foreach (var v in row.Values) { <td class="small">@v</td> }</tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<form asp-action="Confirm" asp-route-id="@Model.DatasetId" method="post">
+    <input type="hidden" name="encoding" value="@settings.Encoding" />
+    <input type="hidden" name="delimiter" value="@(settings.Delimiter == "\t" ? "tab" : settings.Delimiter)" />
+    <input type="hidden" name="sheetName" value="@settings.SheetName" />
+    <input type="hidden" name="headerRow" value="@settings.HeaderRow" />
+    <button type="submit" class="btn btn-primary" data-busy-text="Importing…" disabled="@(table.Rows.Count == 0)">Validate import</button>
+    <a class="btn btn-link" asp-action="Index">Later</a>
+</form>
