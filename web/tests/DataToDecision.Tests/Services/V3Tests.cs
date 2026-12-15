@@ -84,7 +84,7 @@ public class V3Tests : IDisposable
     public async Task Rules_without_enough_data_are_reported_as_not_evaluated_and_kpi_need_their_columns()
     {
         var raw = await SaveAsync(Encoding.UTF8.GetBytes("Date,Amount\n2026-01-01,10\n2026-02-01,20\n"));
-        var engine = new FakeEngineClient(_storage.Service);
+        var engine = new TestEngineClient(_storage.Service);
         var mapping = new Dictionary<string, string> { ["Date"] = "Date", ["Amount"] = "Amount" };
 
         var insights = await engine.InsightsAsync(new InsightsRequest { FileRef = raw, Mapping = mapping });

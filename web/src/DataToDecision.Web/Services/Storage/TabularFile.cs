@@ -5,7 +5,7 @@ using ClosedXML.Excel;
 namespace DataToDecision.Web.Services.Storage;
 
 /// <summary>In-memory table read from a CSV or XLSX file. Used by the XLSX export and by the
-/// development engine (FakeEngineClient); the real treatments are done by the Python engine.</summary>
+/// test adapters and the real treatments are done by the Python engine.</summary>
 public class TabularData
 {
     public List<string> Headers { get; } = new();

@@ -71,3 +71,16 @@ def normalize_case(
     result = df.copy()
     result[name] = result[name].map(lambda value: fix_text(value, case="upper"))
     return result
+
+
+@register_strategy("trim_whitespace")
+def trim_whitespace(
+    df: pd.DataFrame, column: str | None, params: Mapping[str, Any]
+) -> pd.DataFrame:
+    """Trim leading and trailing whitespace without changing text case."""
+    name = _validate_column(df, column)
+    result = df.copy()
+    result[name] = result[name].map(
+        lambda value: value.strip() if isinstance(value, str) else value
+    )
+    return result

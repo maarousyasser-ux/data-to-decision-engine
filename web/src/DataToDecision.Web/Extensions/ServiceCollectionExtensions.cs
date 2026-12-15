@@ -144,22 +144,19 @@ public static class ServiceCollectionExtensions
         var engine = configuration.GetSection(EngineOptions.SectionName).Get<EngineOptions>() ?? new EngineOptions();
         if (engine.IsFake)
         {
-            services.AddScoped<IPythonEngineClient, FakeEngineClient>();
+            throw new InvalidOperationException("Engine:Mode=Fake is not supported. Configure Engine:Mode=Http.");
         }
-        else
+        services.AddHttpClient<IPythonEngineClient, PythonEngineClient>((sp, http) =>
         {
-            services.AddHttpClient<IPythonEngineClient, PythonEngineClient>((sp, http) =>
+            var o = sp.GetRequiredService<IOptions<EngineOptions>>().Value;
+            http.BaseAddress = new Uri(o.BaseUrl.TrimEnd('/') + "/");
+            http.Timeout = TimeSpan.FromSeconds(o.TimeoutSeconds);
+            if (!string.IsNullOrEmpty(o.ApiKey))
             {
-                var o = sp.GetRequiredService<IOptions<EngineOptions>>().Value;
-                http.BaseAddress = new Uri(o.BaseUrl.TrimEnd('/') + "/");
-                http.Timeout = TimeSpan.FromSeconds(o.TimeoutSeconds);
-                if (!string.IsNullOrEmpty(o.ApiKey))
-                {
-                    http.DefaultRequestHeaders.Add("X-API-Key", o.ApiKey);
-                }
-            })
-            .AddHttpMessageHandler<CorrelationHandler>();
-        }
+                http.DefaultRequestHeaders.Add("X-API-Key", o.ApiKey);
+            }
+        })
+        .AddHttpMessageHandler<CorrelationHandler>();
 
         return services;
     }

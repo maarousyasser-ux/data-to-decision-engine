@@ -12,8 +12,9 @@ CleaningStrategy = Callable[[pd.DataFrame, str | None, Mapping[str, Any]], pd.Da
 STRATEGIES: dict[str, CleaningStrategy] = {}
 _DUPLICATE_STRATEGIES = {"remove_duplicates", "drop_duplicates"}
 _IQR_STRATEGIES = {"cap_iqr", "cap_outliers"}
+_DROP_OUTLIER_STRATEGIES = {"drop_outliers"}
 _DATE_STRATEGIES = {"standardize_date", "standardize_dates"}
-_TEXT_STRATEGIES = {"normalize_case", "normalize_text"}
+_TEXT_STRATEGIES = {"normalize_case", "normalize_text", "trim_whitespace"}
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,12 @@ def apply_strategy_with_report(
         changed_count = len(df) - len(cleaned)
         changed_unit = "rows"
         message = f"Remove {changed_count} duplicate rows"
+    elif strategy in _DROP_OUTLIER_STRATEGIES:
+        if column is None:
+            raise ValueError(f"{strategy} requires a column")
+        changed_count = len(df) - len(cleaned)
+        changed_unit = "rows"
+        message = f"Drop {changed_count} outlier rows"
     elif strategy in _IQR_STRATEGIES:
         if column is None:
             raise ValueError(f"{strategy} requires a column")

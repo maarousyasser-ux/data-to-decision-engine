@@ -24,12 +24,12 @@ public class CleaningAndMappingTests : IDisposable
         "2026-03-02,Home,11,3\n";
 
     private readonly TempStorage _storage = new();
-    private readonly FakeEngineClient _engine;
+    private readonly TestEngineClient _engine;
     private readonly string _raw;
 
     public CleaningAndMappingTests()
     {
-        _engine = new FakeEngineClient(_storage.Service);
+        _engine = new TestEngineClient(_storage.Service);
         _raw = _storage.Service.SaveRawAsync(new MemoryStream(Encoding.UTF8.GetBytes(Csv)), ".csv").Result;
     }
 

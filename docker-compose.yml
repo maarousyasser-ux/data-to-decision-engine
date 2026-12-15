@@ -1,6 +1,5 @@
 # DataToDecision — web (ASP.NET Core) + engine (FastAPI) + PostgreSQL + shared storage.
 # Usage:  cp .env.example .env  (fill the secrets)  then  docker compose up --build
-# Without the Python engine:  ENGINE_MODE=Fake docker compose up --build web db
 
 services:
   db:

@@ -5,7 +5,7 @@ public class EngineOptions
 {
     public const string SectionName = "Engine";
 
-    /// <summary>Http = calls the Python FastAPI service. Fake = in-process C# engine for development and tests.</summary>
+    /// <summary>Http = calls the Python FastAPI service.</summary>
     public string Mode { get; set; } = "Http";
 
     public string BaseUrl { get; set; } = "http://localhost:8000";

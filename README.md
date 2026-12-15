@@ -37,7 +37,7 @@ dotnet run
 ```
 
 - La base est créée et migrée automatiquement au démarrage.
-- En Development, le moteur intégré (`Engine:Mode = Fake`) remplace le service Python.
+- En Development, `Engine:Mode = Http` utilise le même service FastAPI que Production.
 - Sans serveur SMTP, les e-mails (vérification, réinitialisation) sont écrits dans `storage/temp/mail/`.
 - Comptes créés au premier démarrage (Development uniquement), mot de passe `Demo-Password-2026` :
   `admin@d2d.local`, `analyste@d2d.local`, `analyste2@d2d.local`, `decideur@d2d.local`.

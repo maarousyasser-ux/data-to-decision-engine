@@ -7,10 +7,11 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using DataToDecision.Web.Services.Engine;
 
 namespace DataToDecision.Tests;
 
-/// <summary>The whole journey of CDC §9.1 through the real MVC pipeline, in memory, with the built-in engine.</summary>
+/// <summary>The whole journey of CDC §9.1 through the real MVC pipeline, with a test engine adapter.</summary>
 public class EndToEndTests : IClassFixture<EndToEndTests.App>
 {
     public class App : WebApplicationFactory<Program>
@@ -21,7 +22,8 @@ public class EndToEndTests : IClassFixture<EndToEndTests.App>
         {
             builder.UseEnvironment("Development");
             builder.UseSetting("Storage:RootPath", Storage);
-            builder.UseSetting("Engine:Mode", "Fake");
+            builder.UseSetting("Engine:Mode", "Http");
+            builder.UseSetting("Engine:BaseUrl", "http://127.0.0.1:1");
             builder.UseSetting("UseHttpsRedirection", "false");
             builder.UseSetting("Security:AuthPostsPerMinute", "1000");
             var database = Guid.NewGuid().ToString();
@@ -29,6 +31,8 @@ public class EndToEndTests : IClassFixture<EndToEndTests.App>
             {
                 services.RemoveAll<DbContextOptions<AppDbContext>>();
                 services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase(database));
+                services.RemoveAll<IPythonEngineClient>();
+                services.AddScoped<IPythonEngineClient, TestEngineClient>();
             });
         }
     }

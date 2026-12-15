@@ -30,7 +30,7 @@ public class DatasetsControllerTests : IDisposable
             new ApplicationUser { Id = "u1", UserName = "u1@d2d.local", Email = "u1@d2d.local", FirstName = "One", LastName = "User" },
             new ApplicationUser { Id = "u2", UserName = "u2@d2d.local", Email = "u2@d2d.local", FirstName = "Two", LastName = "User" });
         _db.SaveChanges();
-        _service = new DatasetService(_db, _storage.Service, new FakeEngineClient(_storage.Service), new ProcessingJobService(_db, _jobs),
+        _service = new DatasetService(_db, _storage.Service, new TestEngineClient(_storage.Service), new ProcessingJobService(_db, _jobs),
             Microsoft.Extensions.Options.Options.Create(new StorageOptions()), NullLogger<DatasetService>.Instance);
     }
 
@@ -97,7 +97,7 @@ public class DatasetsControllerTests : IDisposable
     public async Task Upload_rejects_files_over_the_size_limit()
     {
         var file = TestHelpers.FormFile("big.csv", new byte[10], "text/csv");
-        var service = new DatasetService(_db, _storage.Service, new FakeEngineClient(_storage.Service), new ProcessingJobService(_db, _jobs),
+        var service = new DatasetService(_db, _storage.Service, new TestEngineClient(_storage.Service), new ProcessingJobService(_db, _jobs),
             Microsoft.Extensions.Options.Options.Create(new StorageOptions { MaxUploadBytes = 5 }), NullLogger<DatasetService>.Instance);
 
         Assert.Contains("maximum size", await service.ValidateUploadAsync(file));

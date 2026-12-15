@@ -112,6 +112,28 @@ def test_cap_iqr_reuses_profiler_bounds_and_reports_changed_cells():
     pd.testing.assert_frame_equal(df, pd.DataFrame({"value": [10.0, 11.0, 12.0, 13.0, 100.0]}))
 
 
+def test_drop_outliers_removes_outlier_rows_and_reports_them():
+    df = pd.DataFrame({"value": [10.0, 11.0, 12.0, 13.0, 100.0]})
+
+    report = apply_strategy_with_report(df, "drop_outliers", "value")
+
+    assert report.dataframe["value"].tolist() == [10.0, 11.0, 12.0, 13.0]
+    assert report.changed_count == 1
+    assert report.changed_unit == "rows"
+    assert report.message == "Drop 1 outlier rows"
+    assert len(df) == 5
+
+
+def test_trim_whitespace_trims_text_without_changing_case():
+    df = pd.DataFrame({"city": [" casablanca ", "RABAT", None]})
+
+    report = apply_strategy_with_report(df, "trim_whitespace", "city")
+
+    assert report.dataframe["city"].tolist()[:2] == ["casablanca", "RABAT"]
+    assert pd.isna(report.dataframe["city"].iloc[2])
+    assert report.changed_count == 1
+
+
 @pytest.mark.parametrize(
     ("keep", "expected_payload"),
     [("first", "original"), ("last", "updated")],

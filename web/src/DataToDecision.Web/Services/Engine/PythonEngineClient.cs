@@ -233,8 +233,6 @@ public class PythonEngineClient : IPythonEngineClient
                 parameters["value"] = double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
                     && double.IsFinite(number) ? number : value;
                 break;
-            case "drop_outliers" or "trim_whitespace":
-                throw new EngineException("The Python engine does not support this fix yet. Undo it or choose another one.") { IsInputError = true };
         }
         return new { strategy, column = step.ColumnName, @params = parameters };
     }
