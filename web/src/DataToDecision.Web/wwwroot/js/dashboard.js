@@ -57,7 +57,14 @@
             label: "Revenue",
             data: data.monthly.values,
             borderColor: INDIGO,
-            backgroundColor: "rgba(79, 70, 229, .08)",
+            backgroundColor: function (ctx) {
+                var area = ctx.chart.chartArea;
+                if (!area) return "rgba(79, 70, 229, .08)";   // first layout pass
+                var g = ctx.chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+                g.addColorStop(0, "rgba(79, 70, 229, .22)");
+                g.addColorStop(1, "rgba(79, 70, 229, 0)");
+                return g;
+            },
             fill: true,
             borderWidth: 2,
             tension: .3,
@@ -107,7 +114,8 @@
                 datasets: [{
                     label: "Revenue",
                     data: data.categories.values,
-                    backgroundColor: INDIGO,
+                    // Highest category in full indigo, the others lighter, so the ranking reads at a glance.
+                    backgroundColor: data.categories.values.map(function (_, i) { return i === 0 ? INDIGO : "#a5b4fc"; }),
                     hoverBackgroundColor: "#4338ca",
                     borderRadius: 4,
                     borderSkipped: "start",
