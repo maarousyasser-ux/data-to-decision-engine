@@ -123,16 +123,18 @@ Toute décision qui touche le contrat d'API, le modèle de données ou un fichie
 
 ## Web back-end and Python engine integration
 
-- In `Engine__Mode=Http`, `PythonEngineClient` sends profile, clean, analyze, and
-  insights requests to FastAPI using the shared snake_case contract. The C# fake
-  remains the Development-mode implementation.
+- `PythonEngineClient` sends profile, clean, analyze, and insights requests to
+  FastAPI using the shared snake_case contract. `Engine__Mode=Http` is required;
+  the C# fake is not a supported application runtime.
 - `/analyze` and `/insights` calculate KPIs and evaluate the five configured
   insight rules in Python. Enabled rules without required columns or history
   return `NotEvaluated` with a reason.
 - `X-API-Key` is checked when `ENGINE_API_KEY` is configured. Health and
   OpenAPI documentation remain public; Docker Compose requires the shared key.
-- The engine Docker image runs Python 3.11 and shares `/app/storage` with the web
-  service. `STORAGE_DIR` configures the engine's storage root.
+- The engine Docker image runs Python 3.11 as UID 1654, matching the web
+  container's `app` user, and shares `/app/storage` with the web service.
+  Compose starts the web service only after the engine health check passes.
+  `STORAGE_DIR` configures the engine's storage root.
 - The Python service can be started locally from the repository root with
   `uvicorn engine.app.main:app --host 127.0.0.1 --port 8000`.
 

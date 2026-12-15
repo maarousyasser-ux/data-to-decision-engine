@@ -34,9 +34,6 @@ services:
     # No "ports": the engine is only reachable from the internal network (CDC §8).
     expose:
       - "8000"
-    # The web image creates the shared storage folders before the engine starts.
-    depends_on:
-      - web
     restart: unless-stopped
 
   web:
@@ -44,12 +41,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      engine:
+        condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       ConnectionStrings__Default: "Host=db;Port=5432;Database=datatodecision;Username=d2d;Password=${POSTGRES_PASSWORD}"
-      Engine__Mode: ${ENGINE_MODE:-Http}
+      Engine__Mode: Http
       Engine__BaseUrl: http://engine:8000
-      Engine__ApiKey: ${ENGINE_API_KEY}
+      Engine__ApiKey: ${ENGINE_API_KEY:?Set ENGINE_API_KEY in .env}
       Seed__AdminEmail: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env}
       Seed__AdminPassword: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
       Email__SmtpHost: ${SMTP_HOST:-}

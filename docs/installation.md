@@ -10,7 +10,7 @@
 |---|---|
 | `ConnectionStrings__Default` | Connexion PostgreSQL. Valeur de développement : base `datatodecision`, utilisateur `d2d`, mot de passe `d2d_dev_password`. |
 | `Storage__RootPath` | Dossier des fichiers (raw, cleaned, reports, temp), hors du dossier public. |
-| `Engine__Mode` | `Fake` (moteur intégré) ou `Http` (FastAPI). |
+| `Engine__Mode` | `Http` (moteur FastAPI; mode requis). |
 | `Engine__BaseUrl`, `Engine__ApiKey` | Adresse et secret du moteur. |
 | `Seed__AdminEmail`, `Seed__AdminPassword` | Premier administrateur (12 caractères minimum). |
 | `Email__SmtpHost`, `Email__UserName`, `Email__Password` | Envoi des e-mails. Vide : fichiers dans `storage/temp/mail`. |
@@ -33,6 +33,11 @@ uvicorn engine.app.main:app --host 127.0.0.1 --port 8000
 cd web/src/DataToDecision.Web
 Engine__Mode=Http dotnet run
 ```
+
+Pour démarrer l'application complète avec Docker (web, moteur et PostgreSQL),
+configurer `.env` à partir de `.env.example`, puis lancer `docker compose up --build`.
+L'application web attend que PostgreSQL et le moteur FastAPI soient prêts avant
+de démarrer.
 
 ## Dépannage
 - *Failed to connect to 127.0.0.1:5432* : PostgreSQL n'est pas démarré.

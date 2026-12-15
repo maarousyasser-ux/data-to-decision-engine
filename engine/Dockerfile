@@ -12,7 +12,12 @@ RUN pip install --no-cache-dir --requirement /app/engine/requirements.txt
 
 COPY engine/app /app/engine/app
 
-RUN mkdir -p /app/storage/raw /app/storage/cleaned /app/storage/reports /app/storage/temp
+RUN mkdir -p /app/storage/raw /app/storage/cleaned /app/storage/reports /app/storage/temp \
+    && chown -R 1654:1654 /app/storage
+
+# Match the web container's unprivileged "app" user so either container can
+# initialize and write to the shared storage volume.
+USER 1654:1654
 
 EXPOSE 8000
 
