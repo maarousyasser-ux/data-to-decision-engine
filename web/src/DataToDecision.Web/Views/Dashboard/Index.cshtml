@@ -1,5 +1,6 @@
 @model DashboardViewModel
 @using System.Text.Json
+@using System.Globalization
 @{
     ViewData["Title"] = "Dashboard";
     ViewData["DatasetId"] = Model.DatasetId;
@@ -8,12 +9,34 @@
     var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     var hasData = Model.MonthlyRevenue.Values.Count > 0;
     var categories = Model.CategoryRevenue.Labels.Zip(Model.CategoryRevenue.Values).ToList();
+    var inv = CultureInfo.InvariantCulture;
+
+    // Summary strip above the revenue chart (computed from the plotted months).
+    var months = Model.MonthlyRevenue.Values;
+    var revenueTotal = months.Sum();
+    var revenueAvg = months.Count > 0 ? revenueTotal / months.Count : 0m;
+    var bestIdx = 0;
+    for (var m = 1; m < months.Count; m++) { if (months[m] > months[bestIdx]) bestIdx = m; }
+    var bestMonth = months.Count > 0 ? Model.MonthlyRevenue.Labels[bestIdx] : "—";
+    var bestValue = months.Count > 0 ? months[bestIdx] : 0m;
+
+    // Active filters, shown as removable-looking chips under the toolbar.
+    var activeFilters = new List<string>();
+    if (Model.Filter.From is not null) { activeFilters.Add("From " + Model.Filter.From.Value.ToString("yyyy-MM-dd")); }
+    if (Model.Filter.To is not null) { activeFilters.Add("To " + Model.Filter.To.Value.ToString("yyyy-MM-dd")); }
+    if (!string.IsNullOrEmpty(Model.Filter.Category)) { activeFilters.Add("Category: " + Model.Filter.Category); }
+    if (!string.IsNullOrEmpty(Model.Filter.Region)) { activeFilters.Add("Region: " + Model.Filter.Region); }
+    if (Model.Filter.Comparison == "previousYear") { activeFilters.Add("vs same month last year"); }
 }
+
+<div class="dash">
 
 <div class="page-header">
     <div>
         <h1>Decision dashboard</h1>
-        <p class="subtitle">@Model.DatasetName@(string.IsNullOrEmpty(Model.PeriodLabel) ? "" : " · " + Model.PeriodLabel)</p>
+        <p class="subtitle">
+            <span class="dash-dataset">@Model.DatasetName</span>@if (!string.IsNullOrEmpty(Model.PeriodLabel)) { <span class="dash-period">@Model.PeriodLabel</span> }
+        </p>
     </div>
     <div class="page-actions">
         <a class="btn btn-outline-primary" asp-controller="Insights" asp-action="Index" asp-route-id="@Model.DatasetId">All insights</a>
@@ -27,19 +50,19 @@
 
 <partial name="_StaleBanner" model="Model.DatasetId" />
 
-<form method="get" asp-controller="Dashboard" asp-action="Index" asp-route-id="@Model.DatasetId" class="d2d-card d2d-card-body mb-4 filter-bar" aria-label="Filters">
-    <div>
-        <label for="f-from" class="form-label small mb-1">From</label>
+<form method="get" asp-controller="Dashboard" asp-action="Index" asp-route-id="@Model.DatasetId" class="dash-toolbar" aria-label="Filters">
+    <div class="dash-field">
+        <label for="f-from">From</label>
         <input id="f-from" type="date" name="From" value="@Model.Filter.From?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
     </div>
-    <div>
-        <label for="f-to" class="form-label small mb-1">To</label>
+    <div class="dash-field">
+        <label for="f-to">To</label>
         <input id="f-to" type="date" name="To" value="@Model.Filter.To?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
     </div>
     @if (Model.AvailableCategories.Count > 0)
     {
-        <div>
-            <label for="f-cat" class="form-label small mb-1">Category</label>
+        <div class="dash-field">
+            <label for="f-cat">Category</label>
             <select id="f-cat" name="Category" class="form-select form-select-sm">
                 <option value="">All categories</option>
                 @foreach (var c in Model.AvailableCategories)
@@ -51,8 +74,8 @@
     }
     @if (Model.AvailableRegions.Count > 0)
     {
-        <div>
-            <label for="f-region" class="form-label small mb-1">Region</label>
+        <div class="dash-field">
+            <label for="f-region">Region</label>
             <select id="f-region" name="Region" class="form-select form-select-sm">
                 <option value="">All regions</option>
                 @foreach (var r in Model.AvailableRegions)
@@ -62,14 +85,14 @@
             </select>
         </div>
     }
-    <div>
-        <label for="f-comparison" class="form-label small mb-1">Compare with</label>
+    <div class="dash-field">
+        <label for="f-comparison">Compare with</label>
         <select id="f-comparison" name="Comparison" class="form-select form-select-sm">
             <option value="">Previous month</option>
             <option value="previousYear" selected="@(Model.Filter.Comparison == "previousYear")">Same month last year</option>
         </select>
     </div>
-    <div class="d-flex gap-2">
+    <div class="dash-toolbar-actions">
         <button type="submit" class="btn btn-sm btn-primary">Apply</button>
         @if (Model.Filter.IsActive)
         {
@@ -77,6 +100,16 @@
         }
     </div>
 </form>
+
+@if (activeFilters.Count > 0)
+{
+    <div class="dash-chips" aria-label="Active filters">
+        @foreach (var f in activeFilters)
+        {
+            <span class="dash-chip">@f</span>
+        }
+    </div>
+}
 
 <div class="kpi-grid">
     @foreach (var kpi in Model.Kpis)
@@ -100,11 +133,28 @@ else
         <div class="col-xl-8">
             <section class="d2d-card h-100" aria-labelledby="trend-title">
                 <div class="d2d-card-header">
-                    <h2 id="trend-title">Monthly revenue (@Model.Currency)</h2>
+                    <div>
+                        <h2 id="trend-title">Monthly revenue</h2>
+                        <div class="dash-card-sub">@Model.Currency · @months.Count month@(months.Count == 1 ? "" : "s")</div>
+                    </div>
                 </div>
                 <div class="d2d-card-body">
+                    <dl class="dash-stats">
+                        <div>
+                            <dt>Total</dt>
+                            <dd>@revenueTotal.ToString("#,0", Fmt.Fr)</dd>
+                        </div>
+                        <div>
+                            <dt>Monthly average</dt>
+                            <dd>@revenueAvg.ToString("#,0", Fmt.Fr)</dd>
+                        </div>
+                        <div>
+                            <dt>Best month</dt>
+                            <dd>@bestValue.ToString("#,0", Fmt.Fr) <span class="dash-stat-note">@bestMonth</span></dd>
+                        </div>
+                    </dl>
                     <div class="chart-box tall"><canvas id="revenue-chart" role="img" aria-label="Line chart of monthly revenue"></canvas></div>
-                    <details class="mt-3 small">
+                    <details class="mt-3 small dash-details">
                         <summary>Show as table</summary>
                         <div class="table-responsive mt-2">
                             <table class="table d2d-table">
@@ -132,7 +182,10 @@ else
         <div class="col-xl-4">
             <section class="d2d-card h-100" aria-labelledby="top-insights-title">
                 <div class="d2d-card-header">
-                    <h2 id="top-insights-title">Key insights</h2>
+                    <div>
+                        <h2 id="top-insights-title">Key insights</h2>
+                        <div class="dash-card-sub">What needs your attention</div>
+                    </div>
                     <a class="small" asp-controller="Insights" asp-action="Index" asp-route-id="@Model.DatasetId">See all</a>
                 </div>
                 @if (Model.TopInsights.Count == 0)
@@ -143,10 +196,10 @@ else
                 {
                     @foreach (var insight in Model.TopInsights)
                     {
-                        <article class="insight-card sev-@insight.Severity border-bottom">
+                        <article class="insight-card dash-insight sev-@insight.Severity">
                             <partial name="_StatusBadge" model="insight.Severity" />
                             <h3>@insight.Title</h3>
-                            <div class="small text-muted mb-1">@insight.Evidence</div>
+                            <div class="dash-insight-evidence">@insight.Evidence</div>
                             <div class="insight-reco small"><strong>Action:</strong> @insight.Recommendation</div>
                         </article>
                     }
@@ -160,7 +213,12 @@ else
         <div class="row g-4">
             <div class="col-xl-8">
                 <section class="d2d-card h-100" aria-labelledby="cat-title">
-                    <div class="d2d-card-header"><h2 id="cat-title">Revenue by category (@Model.Currency)</h2></div>
+                    <div class="d2d-card-header">
+                        <div>
+                            <h2 id="cat-title">Revenue by category</h2>
+                            <div class="dash-card-sub">@Model.Currency · highest first</div>
+                        </div>
+                    </div>
                     <div class="d2d-card-body">
                         <div class="chart-box" style="height: @(Math.Max(220, categories.Count * 38))px">
                             <canvas id="category-chart" role="img" aria-label="Bar chart of revenue by category, highest first"></canvas>
@@ -169,22 +227,33 @@ else
                 </section>
             </div>
             <div class="col-xl-4">
-                @{ var total = categories.Sum(c => c.Second); }
+                @{ var total = categories.Sum(c => c.Second); var topValue = categories.Max(c => c.Second); }
                 <section class="d2d-card h-100" aria-labelledby="rank-title">
-                    <div class="d2d-card-header"><h2 id="rank-title">Category ranking</h2></div>
+                    <div class="d2d-card-header">
+                        <div>
+                            <h2 id="rank-title">Category ranking</h2>
+                            <div class="dash-card-sub">Share of total revenue</div>
+                        </div>
+                    </div>
                     <div class="table-responsive">
                         <table class="table d2d-table">
                             <thead><tr><th scope="col">#</th><th scope="col">Category</th><th scope="col" class="num">Share</th></tr></thead>
                             <tbody>
                                 @for (var i = 0; i < categories.Count; i++)
                                 {
-                                    var share = total == 0 ? 0 : categories[i].Second / total * 100;
+                                    var share = total == 0 ? 0m : categories[i].Second / total * 100m;
+                                    // Bars are drawn relative to the top category so the ranking is easy to compare.
+                                    var barWidth = topValue <= 0 ? 0m : Math.Min(100m, Math.Max(0m, categories[i].Second / topValue * 100m));
+                                    var shareCss = barWidth.ToString("0.#", inv);
                                     <tr>
-                                        <td class="text-muted">@(i + 1)</td>
+                                        <td><span class="rank-pill @(i == 0 ? "is-top" : "")">@(i + 1)</span></td>
                                         <td>
-                                            @categories[i].First
-                                            @if (i == 0) { <span class="d2d-badge badge-good ms-1">best</span> }
-                                            else if (i == categories.Count - 1 && categories.Count > 2) { <span class="d2d-badge badge-neutral ms-1">lowest</span> }
+                                            <div>
+                                                @categories[i].First
+                                                @if (i == 0) { <span class="d2d-badge badge-good ms-1">best</span> }
+                                                else if (i == categories.Count - 1 && categories.Count > 2) { <span class="d2d-badge badge-neutral ms-1">lowest</span> }
+                                            </div>
+                                            <div class="share-bar" aria-hidden="true"><span style="width: @(shareCss)%"></span></div>
                                         </td>
                                         <td class="num">@share.ToString("0.#", Fmt.Fr) %</td>
                                     </tr>
@@ -197,6 +266,8 @@ else
         </div>
     }
 }
+
+</div>
 
 <script type="application/json" id="dashboard-data">@Html.Raw(JsonSerializer.Serialize(new
 {

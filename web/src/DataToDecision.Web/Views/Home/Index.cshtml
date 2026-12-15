@@ -1,5 +1,13 @@
 @{
     ViewData["Title"] = "Welcome";
+    var signedIn = User.Identity?.IsAuthenticated == true;
+
+    // Signed out: full-width welcome page without the sidebar.
+    if (!signedIn)
+    {
+        Layout = "_LandingLayout";
+    }
+
     var steps = new[]
     {
         ("Datasets", "Upload a CSV or Excel file (50 MB max). The original is never modified."),
@@ -9,33 +17,110 @@
         ("Dashboard", "Revenue, orders, average basket and return rate, with charts and filters."),
         ("Insights", "Rule-based recommendations, each backed by a figure."),
     };
+
+    // One small icon per step (same order as above).
+    var icons = new[]
+    {
+        "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12\" />",
+        "<path d=\"M3 3v18h18\" /><path d=\"M7 15l4-4 3 3 5-6\" />",
+        "<path d=\"M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z\" />",
+        "<path d=\"M4 6h6M14 6h6M4 12h2M10 12h10M4 18h8M16 18h4\" /><circle cx=\"12\" cy=\"6\" r=\"2\" /><circle cx=\"8\" cy=\"12\" r=\"2\" /><circle cx=\"14\" cy=\"18\" r=\"2\" />",
+        "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1\" /><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1\" /><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1\" /><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1\" />",
+        "<path d=\"M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z\" />",
+    };
 }
 
-<div class="page-header">
-    <div>
-        <h1>From raw data to decisions</h1>
-        <p class="subtitle">DataToDecision turns a messy spreadsheet into reliable KPI and actionable recommendations, in six guided steps.</p>
-    </div>
-    <div class="page-actions">
-        @if (User.Identity?.IsAuthenticated == true)
-        {
-            <a class="btn btn-primary" asp-controller="Datasets" asp-action="Index">Go to My Datasets</a>
-        }
-        else
-        {
-            <a class="btn btn-outline-primary" asp-controller="Account" asp-action="Register">Create an account</a>
-            <a class="btn btn-primary" asp-controller="Account" asp-action="Login">Sign in</a>
-        }
-    </div>
-</div>
+@if (!signedIn)
+{
+    <section class="landing-hero" aria-labelledby="hero-title">
+        <div class="landing-hero-inner">
+            <div class="landing-hero-copy">
+                <span class="hero-pill">Data → Decision</span>
+                <h1 id="hero-title">Welcome to <span class="landing-accent">DataToDecision</span></h1>
+                <p>Turn a messy spreadsheet into reliable KPI and recommendations you can defend, in six guided steps. No code, nothing lost, every change can be undone.</p>
+                <div class="landing-cta">
+                    <a class="btn btn-light btn-lg" asp-controller="Account" asp-action="Login">Sign in</a>
+                    <a class="btn btn-outline-light btn-lg" asp-controller="Account" asp-action="Register">Create an account</a>
+                </div>
+            </div>
 
-<div class="journey">
-    @for (var i = 0; i < steps.Length; i++)
-    {
-        <div class="d2d-card journey-step">
-            <div class="n">STEP @(i + 1)</div>
-            <h3>@steps[i].Item1</h3>
-            <p>@steps[i].Item2</p>
+            <div class="landing-hero-visual" aria-hidden="true">
+                <div class="mock-card mock-main">
+                    <div class="mock-label">Total revenue</div>
+                    <div class="mock-value">1 284 500 <small>MAD</small></div>
+                    <div class="mock-delta">▲ +8,4 %</div>
+                    <div class="mock-bars">
+                        <span style="height: 38%"></span><span style="height: 52%"></span><span style="height: 46%"></span><span style="height: 64%"></span>
+                        <span style="height: 58%"></span><span style="height: 78%"></span><span style="height: 70%"></span><span style="height: 92%"></span>
+                    </div>
+                </div>
+                <div class="mock-card mock-score">
+                    <div class="mock-ring"><span>91</span></div>
+                    <div>
+                        <div class="mock-label">Quality score</div>
+                        <div class="mock-sub">Ready for analysis</div>
+                    </div>
+                </div>
+                <div class="mock-card mock-insight">
+                    <span class="d2d-badge badge-high"><span class="dot"></span>High</span>
+                    <div class="mock-sub mt-1">Return rate is rising</div>
+                </div>
+            </div>
         </div>
-    }
-</div>
+    </section>
+
+    <section class="landing-steps" aria-labelledby="steps-title">
+        <div class="landing-section-head">
+            <span class="landing-eyebrow">How it works</span>
+            <h2 id="steps-title">Six steps from raw file to decision</h2>
+            <p>Your data is processed in the same order every time, so each result can be traced back to the file it came from.</p>
+        </div>
+
+        <ol class="landing-step-grid">
+            @for (var i = 0; i < steps.Length; i++)
+            {
+                <li class="landing-step">
+                    <div class="landing-step-top">
+                        <span class="landing-step-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">@Html.Raw(icons[i])</svg>
+                        </span>
+                        <span class="landing-step-num">@((i + 1).ToString("00"))</span>
+                    </div>
+                    <h3>@steps[i].Item1</h3>
+                    <p>@steps[i].Item2</p>
+                </li>
+            }
+        </ol>
+    </section>
+
+    <section class="landing-final" aria-labelledby="final-title">
+        <h2 id="final-title">Ready to see what your data says?</h2>
+        <p>Create an account, upload your first file and follow the six steps.</p>
+        <div class="landing-cta justify-content-center">
+            <a class="btn btn-light btn-lg" asp-controller="Account" asp-action="Register">Get started</a>
+            <a class="btn btn-outline-light btn-lg" asp-controller="Account" asp-action="Login">I already have an account</a>
+        </div>
+    </section>
+}
+else
+{
+    <section class="hero" aria-labelledby="hero-title">
+        <span class="hero-pill">Data → Decision</span>
+        <h1 id="hero-title">From raw data to decisions you can defend</h1>
+        <p>DataToDecision turns a messy spreadsheet into reliable KPI and actionable recommendations, in six guided steps.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-light btn-lg" asp-controller="Datasets" asp-action="Index">Go to My Datasets</a>
+        </div>
+    </section>
+
+    <div class="journey">
+        @for (var i = 0; i < steps.Length; i++)
+        {
+            <div class="d2d-card journey-step">
+                <div class="n">@(i + 1)</div>
+                <h3>@steps[i].Item1</h3>
+                <p>@steps[i].Item2</p>
+            </div>
+        }
+    </div>
+}

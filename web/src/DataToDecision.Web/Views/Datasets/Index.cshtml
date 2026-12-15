@@ -22,6 +22,34 @@
     }
 </div>
 
+@if (Model.Datasets.Count > 0)
+{
+    var totalCount = Model.Datasets.Count;
+    var readyCount = Model.Datasets.Count(d => d.Status == DatasetStatuses.Cleaned);
+    var attentionCount = Model.Datasets.Count(d => d.Status is DatasetStatuses.NeedsCleaning or DatasetStatuses.AwaitingImport or DatasetStatuses.Failed);
+    var knownScores = Model.Datasets.Where(d => d.QualityScore.HasValue).Select(d => d.QualityScore!.Value).ToList();
+    var avgScore = knownScores.Count > 0 ? (int)Math.Round(knownScores.Average()) : (int?)null;
+
+    <div class="stat-strip">
+        <div class="stat-tile">
+            <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5M3 12c0 1.7 4 3 9 3s9-1.3 9-3" /></svg></span>
+            <div><div class="stat-value">@totalCount</div><div class="stat-label">Datasets</div></div>
+        </div>
+        <div class="stat-tile">
+            <span class="stat-icon good" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 6 9 17l-5-5" /></svg></span>
+            <div><div class="stat-value">@readyCount</div><div class="stat-label">Cleaned &amp; ready</div></div>
+        </div>
+        <div class="stat-tile">
+            <span class="stat-icon warn" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg></span>
+            <div><div class="stat-value">@attentionCount</div><div class="stat-label">Need your attention</div></div>
+        </div>
+        <div class="stat-tile">
+            <span class="stat-icon info" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l3 6.3 6.9.9-5 4.8 1.2 6.8L12 17.4 5.9 20.8 7.1 14 2.1 9.2l6.9-.9z" /></svg></span>
+            <div><div class="stat-value">@(avgScore?.ToString() ?? "—")</div><div class="stat-label">Average quality score</div></div>
+        </div>
+    </div>
+}
+
 @if (Model.CanUpload)
 {
     <section class="d2d-card mb-4" aria-labelledby="upload-title">

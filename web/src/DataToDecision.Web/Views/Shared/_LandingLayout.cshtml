@@ -1,0 +1,39 @@
+@* Layout of the public welcome page (not signed in): no sidebar, full width. *@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#1e1b4b" />
+    <title>@(ViewData["Title"] ?? "Welcome") · DataToDecision</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="landing-body">
+    <a class="visually-hidden-focusable position-absolute top-0 start-0 p-2 bg-white" href="#main">Skip to content</a>
+
+    <header class="landing-nav">
+        <a class="landing-brand" asp-controller="Home" asp-action="Index">
+            <span class="brand-mark">D2D</span> DataToDecision
+        </a>
+        <nav class="landing-nav-actions" aria-label="Account">
+            <a class="btn btn-sm btn-outline-light" asp-controller="Account" asp-action="Login">Sign in</a>
+            <a class="btn btn-sm btn-light" asp-controller="Account" asp-action="Register">Create an account</a>
+        </nav>
+    </header>
+
+    <main id="main" role="main">
+        @RenderBody()
+    </main>
+
+    <footer class="landing-footer">
+        <span class="landing-brand"><span class="brand-mark">D2D</span> DataToDecision</span>
+        <small>EMSI Casablanca · 4IIR · 2026</small>
+    </footer>
+
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
